@@ -11,7 +11,7 @@ Verschlüsselt auf deinen Geräten, ohne Server, ohne Benutzerkonto, ohne Abo.
 
 [![Tests](https://github.com/alexanderschubert/finanzvault/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/alexanderschubert/finanzvault/actions/workflows/tests.yml)
 [![Version](https://img.shields.io/github/v/release/alexanderschubert/finanzvault?label=Version&color=0b7155)](https://github.com/alexanderschubert/finanzvault/releases/latest)
-[![Lizenz: MIT](https://img.shields.io/badge/Lizenz-MIT-green.svg)](LICENSE)
+[![Lizenz: GPLv3](https://img.shields.io/badge/Lizenz-GPLv3-0b7155.svg)](LICENSE)
 
 ### [⬇︎ Für Mac laden](https://github.com/alexanderschubert/finanzvault/releases/latest/download/FinanzVault.dmg)
 
@@ -128,4 +128,6 @@ Entwickelt wird auf `dev`, `main` ist der freigegebene Stand. Wie du mitmachst, 
 
 ## Lizenz
 
-[MIT](LICENSE). Fremde Bestandteile stehen in [THIRD_PARTY.md](THIRD_PARTY.md).
+Copyright © 2026 Alexander Schubert. FinanzVault ist freie Software unter der [GNU General Public License, Version 3](LICENSE) (GPLv3): Du darfst sie nutzen, ändern und weitergeben. Gibst du sie oder eine geänderte Fassung weiter, muss der Quellcode unter derselben Lizenz dabei sein. Es gibt keine Gewährleistung.
+
+Version 4.3 und der Quellcode dazu sind noch unter der MIT-Lizenz erschienen. Fremde Bestandteile stehen in [THIRD_PARTY.md](THIRD_PARTY.md).
