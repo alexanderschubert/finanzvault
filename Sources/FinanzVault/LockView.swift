@@ -298,7 +298,7 @@ struct LogoFooter: View {
             LogoMark(size: 32)
             VStack(alignment: .leading, spacing: 0) {
                 HStack(alignment: .firstTextBaseline, spacing: Space.sm) {
-                    Text("FinanzVault").font(.app(.headline)).lineLimit(1)
+                    Text(Variant.folder).font(.app(.headline)).lineLimit(1)
                     if let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String {
                         Text("v\(version)").font(.app(.caption)).monospacedDigit().foregroundStyle(.secondary).lineLimit(1).fixedSize()
                             .accessibilityLabel("Version \(version)")

@@ -1,5 +1,6 @@
 #!/bin/zsh
-# Builds FinanzVault and installs it to ~/Applications/FinanzVault.app.
+# Builds the app for work on FinanzVault and installs it to "~/Applications/FinanzVault Dev.app".
+# It has its own id, settings, and database. The app for others comes from tools/release.sh.
 # Build products live in ~/Library/Developer/FinanzVault, outside the repo
 # (and outside Dropbox or iCloud, which would try to sync them).
 #
@@ -8,6 +9,7 @@
 #        ./build.sh --open     install, then quit the running copy and open the new one
 set -euo pipefail
 here=${0:A:h}
+export FV_CHANNEL=dev
 source "$here/tools/ids.sh"
 name="FinanzVault"
 scratch="$HOME/Library/Developer/$name/build"
@@ -41,7 +43,7 @@ if [[ -n "$stale" ]]; then
   exit 1
 fi
 
-app="$HOME/Applications/$name.app"
+app="$dev_app"
 mkdir -p "$HOME/Applications"
 rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
@@ -64,7 +66,7 @@ codesign --verify --deep --strict "$app" || { echo "signature is broken"; exit 1
 echo "installed $app (signed: ${identity})"
 
 if [[ " $* " == *" --open "* ]]; then
-  osascript -e "quit app \"$name\"" 2>/dev/null || true
+  osascript -e "quit app id \"$FV_ID\"" 2>/dev/null || true
   sleep 0.5
   open "$app"
 fi

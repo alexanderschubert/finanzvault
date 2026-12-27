@@ -97,6 +97,7 @@ struct GeneralSettings: View {
         SyncSettings()
         #if os(macOS)
         MenuBarSettings()
+        UpdateSettings()
         #endif
         WidgetSettings()
         Section("Löschen") {

@@ -5,7 +5,7 @@ import IOKit.pwr_mgt
 import SwiftUI
 
 /// Screenshot mode for agents.
-///   APP_STORE=/tmp/test.store APP_SNAPSHOT=/tmp/shots ~/Applications/FinanzVault.app/Contents/MacOS/FinanzVault
+///   APP_STORE=/tmp/test.store APP_SNAPSHOT=/tmp/shots "~/Applications/FinanzVault Dev.app"/Contents/MacOS/FinanzVault
 /// writes <page>-light.png and <page>-dark.png for every sidebar page, and
 /// settings-<tab>-light.png and settings-<tab>-dark.png for every Settings tab, then quits.
 /// Each PNG gets a <page>-<mode>-layout.json with the grid probes (tools/check-layout.swift).
@@ -164,6 +164,20 @@ enum Snapshot {
                         capture(to: "\(dir)/settings-\(tab.rawValue)-\(mode).png", window: settings)
                     }
                 }
+            }
+            if only?.contains("update") == true {
+                let news = "## Neu\n- FinanzVault sucht und installiert neue Versionen selbst, wenn du es erlaubst\n- Freie Software unter der GPLv3"
+                let release = (try? AppRelease.read(Data("{\"tag_name\":\"v9.9\",\"draft\":false,\"prerelease\":false,\"body\":\"\(news.replacing("\n", with: "\\n"))\",\"assets\":[{\"name\":\"FinanzVault.dmg\",\"size\":23757964,\"digest\":\"sha256:\(String(repeating: "a", count: 64))\",\"browser_download_url\":\"https://github.com/alexanderschubert/finanzvault/releases/download/v9.9/FinanzVault.dmg\"}]}".utf8))).flatMap { $0 }
+                for mode in ["light", "dark"] {
+                    NSApp.appearance = NSAppearance(named: mode == "light" ? .aqua : .darkAqua)
+                    for (name, step) in [("ask", Updater.Step.asking), ("current", .current), ("failed", .failed(UpdateProblem.foreign.localizedDescription))] + (release.map { [("found", .found($0)), ("loading", .loading($0, 0.4)), ("installing", .installing($0))] } ?? []) {
+                        Updater.shared.pretend(step)
+                        UpdateWindow.show()
+                        try? await Task.sleep(for: .seconds(0.7))
+                        capture(to: "\(dir)/update-\(name)-\(mode).png", window: UpdateWindow.current)
+                    }
+                }
+                UpdateWindow.close()
             }
             if only?.contains("access") == true {
                 bankSettings()

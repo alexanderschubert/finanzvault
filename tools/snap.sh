@@ -4,11 +4,12 @@
 #        APP_SNAPSHOT_PAGES=all,settings tools/snap.sh
 #        tools/snap.sh -AppleShowScrollBars Always     see the scroll bars as people with a mouse see them
 set -u
-app=~/Applications/FinanzVault.app/Contents/MacOS/FinanzVault
 store=/tmp/FinanzVault-test/db.fvault
 shots=/tmp/FinanzVault-shots
 # A crashed run leaves saved window state, and the next launch would wait on a "reopen windows?" alert.
+export FV_CHANNEL=dev
 source ${0:A:h}/ids.sh
+app=$dev_app/Contents/MacOS/FinanzVault
 rm -rf ~/Library/Saved\ Application\ State/$FV_ID.savedState
 # Seed data only fills an empty store, so start from nothing.
 rm -rf ${store:h}

@@ -7,6 +7,8 @@ import AppKit
 enum AppFacts {
     static var version: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "–" }
 
+    static var label: String { version + (Variant.isDevelopment ? " Entwicklung" : "") }
+
     /// The build number is the time of the build: 202612261759.
     static func built(_ number: String?) -> String? {
         guard let number, number.count == 12, number.allSatisfy(\.isNumber) else { return nil }
@@ -17,6 +19,7 @@ enum AppFacts {
     static var year: String { day.map { String($0.suffix(4)) } ?? "2026" }
 
     static let credits: [(title: String, text: String)] = [
+        ("Lizenz", "GNU General Public License, Version 3. Ohne Gewährleistung. Den Quellcode findest du auf github.com/alexanderschubert/finanzvault"),
         ("Schrift für große Zahlen", "Plus Jakarta Sans, © 2020 The Plus Jakarta Sans Project Authors, SIL Open Font License 1.1"),
         ("Symbole", "SF Symbols von Apple"),
         ("Verbindung zur Bank", "FinTS 3.0, der offene Standard der deutschen Banken"),
@@ -71,9 +74,9 @@ struct AboutView: View {
         VStack(alignment: side, spacing: Space.md) {
             VStack(alignment: side, spacing: 0) {
                 Text("FinanzVault").font(.app(.title3).weight(.bold))
-                Text("Version \(AppFacts.version)").fontWeight(.semibold).monospacedDigit().textSelection(.enabled)
+                Text("Version \(AppFacts.label)").fontWeight(.semibold).monospacedDigit().textSelection(.enabled)
             }
-            Text("© \(AppFacts.year) FinanzVault\nAlle Rechte vorbehalten.").foregroundStyle(.secondary)
+            Text("© \(AppFacts.year) FinanzVault\nFreie Software, GPLv3").foregroundStyle(.secondary)
             Text((side == .trailing ? "Deine Daten liegen\nverschlüsselt bei dir." : "Deine Daten liegen verschlüsselt bei dir.") + (AppFacts.day.map { "\nStand vom \($0)" } ?? "")).foregroundStyle(.secondary).monospacedDigit()
         }
         .multilineTextAlignment(side == .trailing ? .trailing : .center)
