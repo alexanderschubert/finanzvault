@@ -12,6 +12,8 @@ Verschlüsselt auf deinen Geräten, ohne Server, ohne Benutzerkonto, ohne Abo.
 [![Tests](https://github.com/alexanderschubert/finanzvault/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/alexanderschubert/finanzvault/actions/workflows/tests.yml)
 [![Lizenz: MIT](https://img.shields.io/badge/Lizenz-MIT-green.svg)](LICENSE)
 
+**[Zur Webseite](https://alexanderschubert.github.io/finanzvault/)**
+
 </div>
 
 ![Übersicht mit Beispieldaten](website/img/uebersicht.jpg)

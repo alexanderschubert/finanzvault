@@ -124,13 +124,13 @@ footer .in{display:flex;flex-wrap:wrap;align-items:center;gap:16px 20px;padding-
   <div class="in">
     <nav aria-label="Hauptmenü">
       <b><img src="img/icon.png" width="40" height="40" alt="">FinanzVault</b>
-      <a href="#funktionen">Funktionen</a><a href="#umzug">Umzug</a><a href="#sicherheit">Sicherheit</a><a href="#fragen">Fragen</a><a href="#laden">Laden</a>
+      <a href="#funktionen">Funktionen</a><a href="#umzug">Umzug</a><a href="#sicherheit">Sicherheit</a><a href="#fragen">Fragen</a><a href="#laden">Selbst bauen</a>
     </nav>
     <div class="top">
       <div class="say">
         <h1>Alle Konten in einer App, die nur du öffnen kannst</h1>
         <p>FinanzVault zeigt dir Umsätze, Monatsplan, Kredite und Kreditkarten auf Mac, iPad und iPhone. Deine Daten liegen verschlüsselt auf deinen Geräten, ohne Server und ohne Benutzerkonto.</p>
-        <div class="acts"><a class="go" href="download/FinanzVault.dmg" download>Für Mac laden</a><a class="alt" href="#funktionen">Funktionen ansehen</a></div>
+        <div class="acts"><a class="go" href="https://github.com/alexanderschubert/finanzvault">Auf GitHub ansehen</a><a class="alt" href="#funktionen">Funktionen ansehen</a></div>
         <ul class="os" aria-label="Verfügbar für">
           <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14v10H5zM2 19h20"/></svg>Mac</li>
           <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 2.5h8a1.5 1.5 0 0 1 1.5 1.5v16a1.5 1.5 0 0 1-1.5 1.5H8A1.5 1.5 0 0 1 6.5 20V4A1.5 1.5 0 0 1 8 2.5zM11 18.5h2"/></svg>iPhone</li>
@@ -270,19 +270,19 @@ footer .in{display:flex;flex-wrap:wrap;align-items:center;gap:16px 20px;padding-
 
 <section class="band get" id="laden"><div class="in two">
   <div class="txt">
-    <h2>FinanzVault für deinen Mac</h2>
-    <p>Für Macs mit Apple-Chip oder Intel, ab macOS 26. Apple hat die App auf Schadsoftware geprüft. Beim ersten Start fragt macOS einmal nach, ob du sie öffnen möchtest.</p>
-    <div class="acts"><a class="go" href="download/FinanzVault.dmg" download>Version 4.3 laden</a><span>23 MB</span></div>
+    <h2>Bau dir dein FinanzVault</h2>
+    <p>Eine fertige App zum Herunterladen gibt es nicht. Du baust sie aus dem Quellcode, dann gehört sie ganz dir. Du brauchst einen Mac mit macOS 26 und das kostenlose Xcode 26 oder neuer.</p>
+    <div class="acts"><a class="go" href="https://github.com/alexanderschubert/finanzvault#selbst-bauen">Anleitung auf GitHub</a></div>
   </div>
   <ol>
-    <li>Öffne die geladene Datei FinanzVault.dmg.</li>
-    <li>Zieh FinanzVault in den Ordner Programme.</li>
-    <li>Starte die App und lege dein Passwort fest.</li>
+    <li>Lade den Quellcode von GitHub.</li>
+    <li><span>Starte im Terminal <code>./build.sh --open</code></span></li>
+    <li>Lege in der App dein Passwort fest.</li>
   </ol>
   </div>
   <div class="in"><div class="mob">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 3h10A1.5 1.5 0 0 1 15 4.5V7M9 20H3.5A1.5 1.5 0 0 1 2 18.5v-14A1.5 1.5 0 0 1 3.5 3M13.5 9h6A1.5 1.5 0 0 1 21 10.5v9a1.5 1.5 0 0 1-1.5 1.5h-6a1.5 1.5 0 0 1-1.5-1.5v-9A1.5 1.5 0 0 1 13.5 9z"/></svg>
-    <div><h3>Auch für iPhone und iPad</h3><p>Mit denselben Konten, Umsätzen und dem Monatsplan, ab iOS 26 und iPadOS 26. Die App bekommst du auf Einladung, weil jedes Gerät dafür einzeln freigeschaltet wird.</p></div>
+    <div><h3>Auch für iPhone und iPad</h3><p>Mit denselben Konten, Umsätzen und dem Monatsplan, ab iOS 26 und iPadOS 26. Dafür brauchst du ein eigenes Apple-Entwicklerkonto, denn Apple schaltet jedes Gerät einzeln frei.</p></div>
   </div></div>
 </section>
 </main>
