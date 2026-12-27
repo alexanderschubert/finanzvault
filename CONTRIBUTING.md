@@ -8,4 +8,4 @@ Fehler und Ideen sind als [Issue](https://github.com/alexanderschubert/finanzvau
 - Teste nie mit falschen PINs gegen eine echte Bank. Dafür gibt es `PracticeBank` und `PracticeSite`.
 - Keine echten Kontodaten, Schlüssel, Registrierungsnummern oder Bankenlisten einreichen, auch nicht in Tests oder Bildern.
 - Keine Logos von Banken oder anderen Firmen. Die App zeigt Kacheln mit zwei Buchstaben.
-- Dein Beitrag steht unter der [MIT-Lizenz](LICENSE).
+- Dein Beitrag steht unter der [GPLv3](LICENSE), wie das ganze Projekt.

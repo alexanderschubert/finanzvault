@@ -1,5 +1,9 @@
 # Änderungen
 
+## Nach 4.3
+
+- FinanzVault steht jetzt unter der GPLv3 statt der MIT-Lizenz
+
 ## 4.3 (27.12.2026)
 
 Erste öffentliche Version.
