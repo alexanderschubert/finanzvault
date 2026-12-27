@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Sicherheitslücke vertraulich melden
+    url: https://github.com/alexanderschubert/finanzvault/security/advisories/new
+    about: Bitte nicht als öffentliches Issue.
+  - name: Bank verbinden
+    url: https://github.com/alexanderschubert/finanzvault/blob/main/docs/bank-verbinden.md
+    about: Schritt für Schritt zu FinTS und PSD2

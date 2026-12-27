@@ -10,15 +10,34 @@ Native App für Mac, iPhone und iPad: Umsätze, Monatsplan, Kredite, Verträge u
 Verschlüsselt auf deinen Geräten, ohne Server, ohne Benutzerkonto, ohne Abo.
 
 [![Tests](https://github.com/alexanderschubert/finanzvault/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/alexanderschubert/finanzvault/actions/workflows/tests.yml)
+[![Version](https://img.shields.io/github/v/release/alexanderschubert/finanzvault?label=Version&color=0b7155)](https://github.com/alexanderschubert/finanzvault/releases/latest)
 [![Lizenz: MIT](https://img.shields.io/badge/Lizenz-MIT-green.svg)](LICENSE)
 
-**[Zur Webseite](https://alexanderschubert.github.io/finanzvault/)**
+### [⬇︎ Für Mac laden](https://github.com/alexanderschubert/finanzvault/releases/latest/download/FinanzVault.dmg)
+
+Von Apple notarisiert · Apple-Chip und Intel · ab macOS 26
+
+[Webseite](https://alexanderschubert.github.io/finanzvault/) · [Installation](#installation) · [Bank verbinden](docs/bank-verbinden.md) · [Funktionen](#funktionen) · [Sicherheit](SECURITY.md) · [Selbst bauen](#selbst-bauen)
 
 </div>
 
-![Übersicht mit Beispieldaten](website/img/uebersicht.jpg)
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="website/img/uebersicht-dunkel.jpg">
+  <img src="website/img/uebersicht.jpg" alt="Übersicht mit Gesamtvermögen, Einnahmen, Ausgaben und Budgets">
+</picture>
 
 <sub>Alle Konten und Beträge in den Bildern sind Beispieldaten.</sub>
+
+## Installation
+
+| Gerät | Voraussetzung | So geht es |
+| --- | --- | --- |
+| **Mac** | macOS 26 | [FinanzVault.dmg](https://github.com/alexanderschubert/finanzvault/releases/latest/download/FinanzVault.dmg) öffnen und die App in „Programme“ ziehen |
+| **iPhone, iPad** | iOS 26, iPadOS 26 | [selbst bauen](#selbst-bauen), dafür brauchst du ein eigenes Apple-Entwicklerkonto |
+
+Beim ersten Start legst du ein Passwort fest. Vergisst du es, lassen sich die Daten nicht mehr öffnen.
+
+FinanzVault sucht nicht selbst nach Updates. Neue Versionen stehen unter [Releases](https://github.com/alexanderschubert/finanzvault/releases), was sich ändert, steht in [CHANGELOG.md](CHANGELOG.md).
 
 ## Du brauchst eigene Zugänge
 
@@ -30,6 +49,8 @@ FinanzVault ist ein privates Open-Source-Projekt. Es gibt keinen gemeinsamen Zug
 | **PSD2** (weitere Banken) | eine eigene Anwendung bei [Enable Banking](https://enablebanking.com) mit ID und Schlüssel (.pem) |
 | **PayPal, American Express** | nur deine Anmeldung auf der Webseite, die sich in der App öffnet |
 | **Ohne Zugang** | Import per Datei (CSV, Excel, camt, MT940, OFX, QIF) oder Eingabe von Hand |
+
+Schritt für Schritt steht es in **[Bank verbinden](docs/bank-verbinden.md)**.
 
 Trage Registrierungsnummern, Schlüssel und Zugangsdaten nur in der App ein, nie in den Quellcode oder in ein Issue.
 
@@ -44,6 +65,16 @@ Trage Registrierungsnummern, Schlüssel und Zugangsdaten nur in der App ein, nie
 - **Abgleich** zwischen Mac, iPhone und iPad über das eigene iCloud Drive
 - **Widgets** und Kontostände in der Menüleiste
 
+<table>
+<tr><td width="50%"><img src="website/img/umsaetze.jpg" alt="Umsatzliste mit Kategorien und Tagessaldo"></td><td width="50%"><img src="website/img/monatsplan.jpg" alt="Monatsplan mit geplanten, bezahlten und offenen Beträgen"><br><img src="website/img/vertraege.jpg" alt="Erkannte Verträge"></td></tr>
+</table>
+
+<p align="center">
+<img src="website/img/iphone-uebersicht.jpg" width="24%" alt="Übersicht auf dem iPhone">
+<img src="website/img/iphone-umsaetze.jpg" width="24%" alt="Umsätze auf dem iPhone">
+<img src="website/img/iphone-plan.jpg" width="24%" alt="Monatsplan auf dem iPhone">
+</p>
+
 ## Sicherheit
 
 - Die Datenbank ist mit AES-256-GCM verschlüsselt. Der Schlüssel wird mit deinem Passwort geschützt (PBKDF2, 600.000 Runden). Ein vergessenes Passwort lässt sich nicht zurücksetzen.
@@ -51,7 +82,7 @@ Trage Registrierungsnummern, Schlüssel und Zugangsdaten nur in der App ein, nie
 - Bankzugänge liegen im Schlüsselbund. Sie werden nur abgeglichen, wenn du es einschaltest, und nie mit PIN.
 - Der Abruf liest nur. Eine Überweisung geht nur nach deiner Bestätigung und mit der Freigabe deiner Bank raus. Ist unklar, ob sie ankam, wird sie nicht von selbst noch einmal gesendet.
 
-**Stand der Erprobung:** Die automatischen Prüfungen laufen gegen eine nachgebaute Bank und nachgebaute Webseiten. PSD2 wurde noch nicht mit dem echten Dienst erprobt. Die Nutzung geschieht auf eigene Verantwortung, siehe [LICENSE](LICENSE).
+**Stand der Erprobung:** Die automatischen Prüfungen laufen gegen eine nachgebaute Bank und nachgebaute Webseiten. PSD2 wurde noch nicht mit dem echten Dienst erprobt. Die Nutzung geschieht auf eigene Verantwortung, siehe [LICENSE](LICENSE). Mehr dazu und der Weg, eine Lücke vertraulich zu melden, steht in [SECURITY.md](SECURITY.md).
 
 ## Selbst bauen
 
@@ -71,7 +102,7 @@ Für Widgets, iPhone und iPad brauchst du ein Apple-Entwicklerkonto und für iPh
 cp local.env.example local.env
 ```
 
-`local.env` bleibt auf deinem Mac. `ios/build.sh` baut für den Simulator, `ios/export-ipa.sh` eine IPA für deine registrierten Geräte, `tools/export-mac.sh` eine von Apple geprüfte DMG für den Mac.
+`local.env` bleibt auf deinem Mac. `ios/build.sh` baut für den Simulator, `ios/export-ipa.sh` eine IPA für deine registrierten Geräte, `tools/export-mac.sh` eine von Apple notarisierte DMG für den Mac.
 
 ## Prüfen
 
@@ -93,7 +124,7 @@ Teste nie mit falschen PINs gegen eine echte Bank, das kann deinen Zugang sperre
 | `tools` | Skripte zum Prüfen und Verpacken |
 | `website` | die Webseite |
 
-Entwickelt wird auf `dev`, `main` ist der freigegebene Stand. Pull Requests bitte nach `dev`.
+Entwickelt wird auf `dev`, `main` ist der freigegebene Stand. Wie du mitmachst, steht in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Lizenz
 
