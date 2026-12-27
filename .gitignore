@@ -30,3 +30,5 @@ ios/export/
 /.claude/
 # Eigene Kennung und Team-ID
 /local.env
+# Das fertige Release im Ordner GitHub-Version
+/Fertig/

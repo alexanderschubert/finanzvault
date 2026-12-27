@@ -32,7 +32,10 @@ struct FinanzVaultApp: App {
             SidebarCommands()
             ToolbarCommands()
             InspectorCommands()
-            CommandGroup(replacing: .appInfo) { Button("Über FinanzVault") { AboutWindow.show() } }
+            CommandGroup(replacing: .appInfo) {
+                Button("Über FinanzVault") { AboutWindow.show() }
+                Button("Nach Updates suchen …") { Updater.shared.look() }
+            }
             CommandGroup(replacing: .newItem) {
                 Button("Neuer Umsatz …") { model.newBooking() }.keyboardShortcut("n").disabled(!menu.unlocked)
                 Button("Neues Konto …") { model.sheet = .account(nil) }.keyboardShortcut("n", modifiers: [.command, .shift]).disabled(!menu.unlocked)
@@ -98,6 +101,8 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         NSApp.setActivationPolicy(.regular)
         NSApp.appearance = ThemeStore.shared.mode.appearance
         NSApp.activate()
+        // So nobody takes it for the published one.
+        if Variant.isDevelopment { NSApp.dockTile.badgeLabel = "DEV" }
         // Here and not in the window: without one the app still runs in the menu bar.
         DistributedNotificationCenter.default().addObserver(self, selector: #selector(leave), name: .init("com.apple.screenIsLocked"), object: nil)
         NSWorkspace.shared.notificationCenter.addObserver(self, selector: #selector(leave), name: NSWorkspace.willSleepNotification, object: nil)
@@ -107,6 +112,11 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             try? await Task.sleep(for: .seconds(1))
             if MenuBar.window?.isVisible != true, MenuBar.window?.isMiniaturized != true { print("LAUNCH without a window"); MenuBar.shared.showWindow() }
         }
+        Task {
+            try? await Task.sleep(for: .seconds(20))
+            while !Task.isCancelled { Updater.shared.lookIfWanted(); try? await Task.sleep(for: .seconds(1_800)) }
+        }
+        Task { try? await Task.sleep(for: .seconds(2)); await Updater.shared.tryOut() }
         // tools/window-test.sh: is there a window after it was closed before quitting?
         if Store.isOverridden, let test = ProcessInfo.processInfo.environment["APP_WINDOWTEST"] {
             Task {

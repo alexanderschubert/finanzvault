@@ -15,7 +15,8 @@ Unterstützt wird immer nur die neueste Version.
 - **Bankzugänge:** im Schlüsselbund, nicht in der Datenbank und nicht in Sicherungen.
 - **Abgleich:** nur verschlüsselte Dateien in deinem iCloud Drive. Bankzugänge und der Paperless-Zugang gehen nur mit, wenn du es einschaltest, und nie mit Bank-PIN.
 - **Überweisungen:** nur nach deiner Bestätigung und mit der Freigabe deiner Bank. Ist unklar, ob ein Auftrag ankam, wird er nicht von selbst wiederholt.
-- **Keine Telemetrie:** Es gibt keinen Server und keine Statistik. Netzverbindungen gehen nur zu deiner Bank und zu den Diensten, die du selbst einrichtest.
+- **Keine Telemetrie:** Es gibt keinen Server und keine Statistik. Netzverbindungen gehen nur zu deiner Bank, zu den Diensten, die du selbst einrichtest, und zu GitHub, wenn du die Suche nach Updates erlaubst.
+- **Updates:** Die App installiert nur eine Version mit passender Prüfsumme, der Signatur desselben Entwicklers und der Bestätigung von Apple.
 
 ## Was FinanzVault nicht kann
 

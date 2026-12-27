@@ -1,7 +1,8 @@
 # Änderungen
 
-## Nach 4.3
+## 4.4 (27.12.2026)
 
+- Die Mac-App sucht auf Wunsch täglich nach neuen Versionen und installiert sie selbst
 - FinanzVault steht jetzt unter der GPLv3 statt der MIT-Lizenz
 
 ## 4.3 (27.12.2026)

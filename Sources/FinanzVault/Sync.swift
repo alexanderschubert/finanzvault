@@ -18,7 +18,7 @@ nonisolated enum SyncFile {
     #if os(macOS)
     /// iCloud Drive as the Finder shows it. The app has no sandbox, so it needs no permission from Apple.
     static var drive: URL { URL.libraryDirectory.appending(path: "Mobile Documents/com~apple~CloudDocs") }
-    static var standard: URL { drive.appending(path: "FinanzVault/FinanzVault.fvault") }
+    static var standard: URL { drive.appending(path: "\(Variant.folder)/FinanzVault.fvault") }
     static var isAvailable: Bool { testURL != nil || FileManager.default.fileExists(atPath: drive.path) }
     #endif
 
@@ -508,7 +508,7 @@ struct SyncSettings: View {
         #if os(iOS)
         if !SyncPlace.isOn || model.syncState == .needsFolder { return "Wähle den Ordner „FinanzVault“, den dein Mac in iCloud Drive anlegt (am Mac unter Einstellungen > Allgemein > iCloud Drive). Die Dateien darin sind mit deinem Passwort verschlüsselt." }
         #endif
-        return "Legt eine Kopie deiner Datenbank in iCloud Drive in den Ordner FinanzVault. Sie ist mit deinem Passwort verschlüsselt, Apple kann sie nicht lesen."
+        return "Legt eine Kopie deiner Datenbank in iCloud Drive in den Ordner \(Variant.folder). Sie ist mit deinem Passwort verschlüsselt, Apple kann sie nicht lesen."
     }
 
     private func adopt() {

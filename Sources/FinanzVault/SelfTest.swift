@@ -6,7 +6,7 @@ import FinanzVaultKit
 
 /// Self-test for agents: runs the app's real functions on a test store,
 /// prints PASS or FAIL per check, and quits with exit code 0 or 1.
-///   APP_STORE=/tmp/FinanzVault-self.store ~/Applications/FinanzVault.app/Contents/MacOS/FinanzVault --selftest
+///   APP_STORE=/tmp/FinanzVault-self.store "~/Applications/FinanzVault Dev.app"/Contents/MacOS/FinanzVault --selftest
 /// (tools/selftest.sh does this.) Add a check for every story with logic.
 @MainActor
 enum SelfTest {
@@ -1030,6 +1030,8 @@ enum SelfTest {
         check("with a notice period it says when it could end", contract.termText().hasPrefix("läuft, bis du kündigst, heute kündbar zum "), contract.termText())
         check("a kind of one's own has its name and place", contract.sort.title == "Leasing" && ContractSort.inOrder([contract.sort]).map(\.title).suffix(2) == ["Leasing", "Weitere Verträge"] && ContractSort("phone").title == "Handy und Internet" && ContractSort("own:").title == "Weitere Verträge")
         (contract.ends, contract.after, contract.notice, contract.kind) = kept
+        check("an app with another signature is never installed", !AppSignature.isOurs(Bundle.main.bundleURL) && !AppSignature.isOurs(URL(fileURLWithPath: "/System/Applications/Calculator.app")))
+        check("this is the app for development, apart from the published one", Variant.isDevelopment && Variant.folder == "FinanzVault Dev" && BankSafe.home.hasSuffix(".dev") && SyncFile.standard.path.contains("FinanzVault Dev/") && Updater.shared.looksByItself == false)
         check("the day of the build is read", AppFacts.built("202612261759") == "26.12.2026" && AppFacts.built("7") == nil && AppFacts.built(nil) == nil)
         contract.cancelled = Day.calendar.date(byAdding: .day, value: 100, to: today)
         check("a cancelled one no longer calls", !contract.isUrgent() && contract.termText().hasPrefix("gekündigt, läuft bis"))

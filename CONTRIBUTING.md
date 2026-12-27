@@ -3,6 +3,7 @@
 Fehler und Ideen sind als [Issue](https://github.com/alexanderschubert/finanzvault/issues) willkommen. Bei größeren Änderungen schreib bitte zuerst ein Issue, damit keine Arbeit umsonst ist.
 
 - Zweige gehen von `dev` ab, Pull Requests gehen nach `dev`.
+- Entwicklungsversion und Veröffentlichung sind in [docs/ENTWICKLUNG.md](docs/ENTWICKLUNG.md) beschrieben.
 - `swift test` muss bestehen. Nach Änderungen an der App auch `tools/selftest.sh`.
 - Regeln und Datenlogik gehören mit Tests in `FinanzVaultKit`, die Oberfläche in `FinanzVault`.
 - Teste nie mit falschen PINs gegen eine echte Bank. Dafür gibt es `PracticeBank` und `PracticeSite`.
