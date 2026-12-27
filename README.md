@@ -11,13 +11,13 @@ Verschlüsselt auf deinen Geräten, ohne Server, ohne Benutzerkonto, ohne Abo.
 
 [![Tests](https://github.com/alexanderschubert/finanzvault/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/alexanderschubert/finanzvault/actions/workflows/tests.yml)
 [![Version](https://img.shields.io/github/v/release/alexanderschubert/finanzvault?label=Version&color=0b7155)](https://github.com/alexanderschubert/finanzvault/releases/latest)
-[![Lizenz: MIT](https://img.shields.io/badge/Lizenz-MIT-green.svg)](LICENSE)
+[![Lizenz: GPLv3](https://img.shields.io/badge/Lizenz-GPLv3-0b7155.svg)](LICENSE)
 
 ### [⬇︎ Für Mac laden](https://github.com/alexanderschubert/finanzvault/releases/latest/download/FinanzVault.dmg)
 
 Von Apple notarisiert · Apple-Chip und Intel · ab macOS 26
 
-[Webseite](https://alexanderschubert.github.io/finanzvault/) · [Installation](#installation) · [Bank verbinden](docs/bank-verbinden.md) · [Funktionen](#funktionen) · [Sicherheit](SECURITY.md) · [Selbst bauen](#selbst-bauen)
+[Webseite](https://alexanderschubert.github.io/finanzvault/) · [Installation](#installation) · [Bank verbinden](docs/bank-verbinden.md) · [Funktionen](#funktionen) · [Sicherheit](SECURITY.md) · [Selbst bauen](#selbst-bauen) · [Rechtliches](#rechtlicher-hinweis)
 
 </div>
 
@@ -126,6 +126,21 @@ Teste nie mit falschen PINs gegen eine echte Bank, das kann deinen Zugang sperre
 
 Entwickelt wird auf `dev`, `main` ist der freigegebene Stand. Wie du mitmachst, steht in [CONTRIBUTING.md](CONTRIBUTING.md).
 
+## Rechtlicher Hinweis
+
+FinanzVault ist ein privates, kostenloses Werkzeug für die eigenen Konten. Es ist weder ein Zahlungsauslösedienst noch ein Kontoinformationsdienst nach dem Zahlungsdiensteaufsichtsgesetz (ZAG) und der Richtlinie (EU) 2015/2366 (PSD2) und wird auch nicht als solcher angeboten.
+
+- **Deine Geräte, deine Zugänge:** Die App läuft nur bei dir und nutzt deine eigenen Zugangsdaten, deine FinTS-Registrierungsnummer und deine PSD2-Anwendung. Ich betreibe keinen Server und bekomme keine Konto-, Umsatz- oder Zugangsdaten.
+- **Wohin Daten gehen:** Bei FinTS spricht dein Gerät direkt mit deiner Bank, bei PayPal und American Express mit deren Webseite. Bei PSD2 läuft der Abruf über den Dienst Enable Banking, mit dem du selbst den Zugang einrichtest. Der Abgleich nutzt nur dein eigenes iCloud Drive, die Dateien darin sind verschlüsselt.
+- **Überweisungen:** Prüfe Empfänger, IBAN und Betrag vor jeder Freigabe selbst. Verbindlich ist immer, was deine Bank anzeigt und ausführt.
+- **Webseiten auslesen:** Der Abruf von PayPal, American Express und Bankportalen ist keine offizielle Schnittstelle. Er kann jederzeit ausfallen und gegen Nutzungsbedingungen des Anbieters verstoßen. Prüfe das, bevor du ihn nutzt.
+- **Nur für dich:** Wer FinanzVault für fremde Konten oder als Dienst für andere betreibt, braucht dafür möglicherweise eine Erlaubnis der BaFin. Dafür ist die App nicht gedacht.
+- **Keine Beratung:** Auswertungen, Kreditrechner und Kündigungsfristen sind Rechenhilfen ohne Gewähr und ersetzen keine Finanz-, Steuer- oder Rechtsberatung.
+- **Keine Gewährleistung:** Du nutzt FinanzVault auf eigene Verantwortung, im Umfang der [GPLv3](LICENSE).
+- **Marken** gehören ihren Inhabern und stehen hier nur zur Beschreibung, siehe [THIRD_PARTY.md](THIRD_PARTY.md).
+
 ## Lizenz
 
-[MIT](LICENSE). Fremde Bestandteile stehen in [THIRD_PARTY.md](THIRD_PARTY.md).
+Copyright © 2026 Alexander Schubert. FinanzVault ist freie Software unter der [GNU General Public License, Version 3](LICENSE) (GPLv3): Du darfst sie nutzen, ändern und weitergeben. Gibst du sie oder eine geänderte Fassung weiter, muss der Quellcode unter derselben Lizenz dabei sein. Es gibt keine Gewährleistung.
+
+Version 4.3 und der Quellcode dazu sind noch unter der MIT-Lizenz erschienen. Fremde Bestandteile stehen in [THIRD_PARTY.md](THIRD_PARTY.md).
