@@ -1,0 +1,32 @@
+.build/
+.swiftpm/
+DerivedData/
+*.xcodeproj/
+xcuserdata/
+.DS_Store
+.env*
+/shots/
+ios/FinanzVault.xcodeproj
+ios/Info.plist
+ios/WidgetInfo.plist
+ios/export/
+/export/
+# Fertige Dateien gehören nicht in den Quellcode
+/website/download/
+*.dmg
+*.ipa
+*.xcarchive
+# Nie hochladen: Schlüssel, Bankdaten, Datenbanken, Bankenliste
+*.pem
+*.p8
+*.p12
+*.mobileprovision
+*.fvault
+*.fvzugang
+*fints_institute*
+/docs/fints/
+# Persönliche Arbeitsnotizen
+/CLAUDE.md
+/.claude/
+# Eigene Kennung und Team-ID
+/local.env

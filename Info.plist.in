@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>CFBundleIdentifier</key><string>__ID__</string>
+<key>FinanzVaultID</key><string>__ID__</string>
+<key>FinanzVaultGroup</key><string>__TEAM__.__ID__</string>
+<key>CFBundleDevelopmentRegion</key><string>de</string>
+<key>CFBundleName</key><string>FinanzVault</string>
+<key>CFBundleDisplayName</key><string>FinanzVault</string>
+<key>CFBundleExecutable</key><string>FinanzVault</string>
+<key>CFBundleIconFile</key><string>AppIcon</string>
+<key>CFBundleIconName</key><string>AppIcon</string>
+<key>CFBundlePackageType</key><string>APPL</string>
+<key>CFBundleShortVersionString</key><string>4.3</string>
+<key>CFBundleVersion</key><string>__BUILD__</string>
+<key>LSMinimumSystemVersion</key><string>26.0</string>
+<key>LSApplicationCategoryType</key><string>public.app-category.finance</string>
+<key>NSHighResolutionCapable</key><true/>
+<key>CFBundleDocumentTypes</key><array><dict><key>CFBundleTypeName</key><string>PDF</string><key>CFBundleTypeRole</key><string>Viewer</string><key>LSHandlerRank</key><string>Alternate</string><key>LSItemContentTypes</key><array><string>com.adobe.pdf</string></array></dict></array>
+<key>NSAppTransportSecurity</key><dict><key>NSAllowsLocalNetworking</key><true/></dict>
+<key>NSDownloadsFolderUsageDescription</key><string>FinanzVault erkennt hier neue Kontoauszüge, die du bei deiner Bank heruntergeladen hast.</string>
+<key>NSLocalNetworkUsageDescription</key><string>FinanzVault sendet Kontoauszüge an deinen eigenen Paperless-Server, wenn du ihn einrichtest.</string>
+<key>NSPrincipalClass</key><string>NSApplication</string>
+  <key>ATSApplicationFontsPath</key><string>Fonts</string>
+</dict></plist>

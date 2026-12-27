@@ -1,0 +1,89 @@
+# The iPhone and iPad app. It shares all code with the Mac app.
+#   ios/build.sh                writes FinanzVault.xcodeproj (not kept, always from this file)
+# FV_ID and FV_TEAM come from local.env, see local.env.example.
+name: FinanzVault
+options:
+  bundleIdPrefix: ${FV_ID}
+  deploymentTarget: { iOS: "26.0" }
+  createIntermediateGroups: true
+packages:
+  FinanzVault: { path: .. }
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    SWIFT_DEFAULT_ACTOR_ISOLATION: MainActor
+    CODE_SIGN_STYLE: Automatic
+    DEVELOPMENT_TEAM: "${FV_TEAM}"
+    FV_ID: ${FV_ID}
+    MARKETING_VERSION: "4.3"
+    CURRENT_PROJECT_VERSION: "1"
+    TARGETED_DEVICE_FAMILY: "1,2"
+targets:
+  FinanzVaultMobile:
+    type: application
+    platform: iOS
+    sources:
+      - path: ../Sources/FinanzVault
+      - path: ../Icon/AppIcon.icon
+      - path: ../Resources/Logo.png
+      - path: ../Resources/Fonts
+        type: folder
+    dependencies:
+      - package: FinanzVault
+        product: FinanzVaultKit
+      - target: FinanzVaultWidget
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: ${FV_ID}.mobile
+        PRODUCT_NAME: FinanzVault
+        CODE_SIGN_ENTITLEMENTS: ../Widget/iOS.entitlements
+        ASSETCATALOG_COMPILER_APPICON_NAME: AppIcon
+    info:
+      path: Info.plist
+      properties:
+        CFBundleDisplayName: FinanzVault
+        FinanzVaultID: $(FV_ID)
+        FinanzVaultGroup: group.$(FV_ID)
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleDevelopmentRegion: de
+        CFBundleDocumentTypes:
+          - CFBundleTypeName: PDF
+            CFBundleTypeRole: Viewer
+            LSHandlerRank: Alternate
+            LSItemContentTypes: [com.adobe.pdf]
+        LSSupportsOpeningDocumentsInPlace: false
+        NSFaceIDUsageDescription: FinanzVault entsperrt deine Finanzen mit Face ID.
+        NSCameraUsageDescription: FinanzVault liest Empfänger, IBAN und Betrag von einer Rechnung. Das Foto wird nicht gespeichert.
+        UIAppFonts: [Fonts/PlusJakartaSans.ttf]
+        UILaunchScreen: {}
+        NSAppTransportSecurity: { NSAllowsLocalNetworking: true }
+        NSLocalNetworkUsageDescription: FinanzVault sendet Kontoauszüge und Überweisungen an deinen eigenen Paperless-Server, wenn du ihn einrichtest.
+        ITSAppUsesNonExemptEncryption: false
+        UISupportedInterfaceOrientations: [UIInterfaceOrientationPortrait, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+        UISupportedInterfaceOrientations~ipad: [UIInterfaceOrientationPortrait, UIInterfaceOrientationPortraitUpsideDown, UIInterfaceOrientationLandscapeLeft, UIInterfaceOrientationLandscapeRight]
+  FinanzVaultWidget:
+    type: app-extension
+    platform: iOS
+    sources:
+      - path: ../Sources/FinanzVaultWidget
+    dependencies:
+      - package: FinanzVault
+        product: FinanzVaultKit
+      - sdk: WidgetKit.framework
+      - sdk: SwiftUI.framework
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: ${FV_ID}.mobile.widget
+        SWIFT_DEFAULT_ACTOR_ISOLATION: nonisolated
+        CODE_SIGN_ENTITLEMENTS: ../Widget/iOS.entitlements
+    info:
+      path: WidgetInfo.plist
+      properties:
+        CFBundleDisplayName: FinanzVault
+        FinanzVaultID: $(FV_ID)
+        FinanzVaultGroup: group.$(FV_ID)
+        CFBundleShortVersionString: $(MARKETING_VERSION)
+        CFBundleVersion: $(CURRENT_PROJECT_VERSION)
+        CFBundleDevelopmentRegion: de
+        NSExtension: { NSExtensionPointIdentifier: com.apple.widgetkit-extension }

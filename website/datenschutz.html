@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Datenschutz – FinanzVault</title>
+<meta name="description" content="Welche Daten die Website und die App FinanzVault verarbeiten.">
+<link rel="icon" type="image/png" href="img/icon.png">
+<style>
+@font-face{font-family:"Plus Jakarta Sans";src:url(fonts/PlusJakartaSans.ttf);font-weight:200 800;font-display:swap}
+:root{color-scheme:light dark;--bg:light-dark(#fff,#08130f);--ink:light-dark(#0d211b,#e9f4ef);--soft:light-dark(#465b54,#a8beb6);--mint:light-dark(#d3eee3,#0f3126);--green:light-dark(#0b7155,#62ddb5);--deep:#083d30}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.65 "Plus Jakarta Sans",system-ui,sans-serif}
+.in{max-width:760px;margin:auto;padding-inline:max(5vw,16px)}
+header{background:var(--deep);color:#fff}
+header a{display:inline-flex;align-items:center;gap:12px;min-height:76px;font-weight:700;font-size:20px;color:inherit;text-decoration:none}
+main{padding-block:clamp(40px,7vw,80px)}
+h1{font-size:clamp(32px,5vw,48px);line-height:1.1;letter-spacing:-.025em;margin:0 0 28px}
+h2{font-size:22px;line-height:1.3;margin:40px 0 8px}
+p,ul{margin:0 0 14px}li{margin-bottom:6px}
+address{font-style:normal}
+a{color:var(--green);text-underline-offset:4px}a:focus-visible{outline:3px solid #ffc95c;outline-offset:3px;border-radius:6px}
+mark{background:#ffc95c;color:#2b1d00;padding:1px 6px;border-radius:5px;font-weight:600}
+footer{background:var(--mint)}footer .in{display:flex;flex-wrap:wrap;gap:8px 26px;padding-block:28px}footer a{color:var(--ink);display:inline-flex;align-items:center;min-height:44px}
+</style>
+</head>
+<body>
+<header><div class="in"><a href="index.html"><img src="img/icon.png" width="40" height="40" alt="">FinanzVault</a></div></header>
+<main class="in">
+<h1>Datenschutz</h1>
+<p>Kurz gesagt: Deine Finanzdaten bleiben bei dir. Die App schickt nichts an mich, und diese Website kommt ohne Cookies, Statistik und Werbung aus.</p>
+<h2>Verantwortlich</h2>
+<address><mark>Vor- und Nachname</mark><br><mark>Straße und Hausnummer</mark><br><mark>PLZ und Ort</mark><br>Deutschland</address>
+<p>E-Mail: <mark>E-Mail-Adresse</mark></p>
+
+<h2>Diese Website</h2>
+<p>Wenn du die Website aufrufst oder die App lädst, überträgt dein Browser technisch nötige Daten: IP-Adresse, Zeitpunkt, aufgerufene Datei, Browser und Betriebssystem. Ohne diese Daten kann der Server nicht antworten.</p>
+<p>Hosting: <mark>Name und Anschrift des Hosters, oder „eigener Server“</mark>. Der Server speichert diese Daten in Protokollen für <mark>Anzahl</mark> Tage, um Fehler und Angriffe zu erkennen. Rechtsgrundlage ist Art. 6 Abs. 1 Buchst. f DSGVO, das berechtigte Interesse an einem sicheren Betrieb.</p>
+<p>Schrift und Bilder liegen auf demselben Server. Es werden keine Inhalte von anderen Anbietern geladen und keine Cookies gesetzt.</p>
+
+<h2>Die App</h2>
+<p>FinanzVault speichert Konten, Umsätze und Kontoauszüge verschlüsselt auf deinem Gerät. Es gibt kein Benutzerkonto, keine Nutzungsstatistik und keinen Server des Anbieters. Ich kann deine Daten nicht sehen und dein Passwort nicht zurücksetzen.</p>
+<p>Daten verlassen dein Gerät nur, wenn du eine dieser Funktionen einschaltest oder startest:</p>
+<ul>
+<li><strong>Bankabruf und Überweisungen:</strong> Die App verbindet sich direkt mit deiner Bank und überträgt Anmeldename, PIN, Freigaben und die FinTS-Registrierungsnummer. Der Zugang liegt im Schlüsselbund des Geräts, auf dem du ihn einrichtest, und wird nur abgeglichen, wenn du das einschaltest. Die PIN wird nur gespeichert, wenn du das wählst, und nie abgeglichen. Bei einer Überweisung gehen zusätzlich Name und IBAN des Empfängers, Betrag und Verwendungszweck an deine Bank. Die letzten Überweisungen merkt sich die App im selben Schlüsselbund, damit nichts doppelt gesendet wird. Dort liegen auch Vorlagen, Ausgangskorb und geplante Zahlungen.</li>
+<li><strong>Webseite deiner Bank:</strong> Holst du Kontoauszüge über die Webseite, öffnet die App sie in einem eigenen Fenster. Du meldest dich dort selbst an, die App speichert kein Passwort. Klickst du auf „Alles holen“, sucht sie auf der Webseite nach deinen Auszügen und Umsätzen und lädt sie herunter. Gibt es keine Datei, wie bei PayPal, liest sie die Umsätze aus der angezeigten Liste. Das passiert nur auf deinem Gerät. Cookies der Webseite bleiben auf deinem Gerät, du kannst sie in den Einstellungen löschen. Für die Webseite gelten die Datenschutzbestimmungen der Bank.</li>
+<li><strong>Abgleich über iCloud Drive:</strong> Deine Datenbank und deine Kontoauszüge liegen als verschlüsselte Dateien in deinem iCloud Drive. Schaltest du es ein, kommen deine Bankzugänge ohne PIN und dein Paperless-Zugang dazu, ebenfalls verschlüsselt. Dafür gelten die Datenschutzbestimmungen von Apple.</li>
+<li><strong>Weitere Banken über PSD2:</strong> Nur wenn du das einrichtest, ruft die App Konten über den Dienst Enable Banking ab. Dafür legst du dort selbst einen Zugang an. Kontodaten, Kontostände und Umsätze der verbundenen Konten laufen dann über diesen Dienst, es gelten dessen Bedingungen. Anwendungs-ID und Schlüssel liegen im Schlüsselbund deines Geräts.</li>
+<li><strong>Paperless-ngx:</strong> Kontoauszüge und Nachweise über Überweisungen gehen, wenn du sie sendest, an den Server, den du selbst einträgst. Dort sind sie nicht mehr durch FinanzVault verschlüsselt.</li>
+</ul>
+<p>Außerdem gibt es Funktionen, die Daten auf dem Gerät unverschlüsselt ablegen: Widgets speichern die Werte, die sie anzeigen, sobald du sie erlaubst. Exportierte Dateien sind ebenfalls nicht verschlüsselt, die Sicherung schon.</p>
+<p>Teilst du ein PDF mit der App, speichert sie es verschlüsselt und löscht danach die Kopie, die iOS dafür angelegt hat. Die ursprüngliche Datei bleibt, wo sie ist.</p>
+<p>Auf den Download-Ordner greift die App nur zu, wenn du die Erkennung neuer Kontoauszüge einschaltest. Face ID und Touch ID wertet allein dein Gerät aus.</p>
+
+<h2>Einladung für iPhone und iPad</h2>
+<p>Damit die App auf deinem iPhone oder iPad läuft, brauche ich die Gerätekennung (UDID) und trage sie bei Apple ein. Ich verwende sie nur dafür. Rechtsgrundlage ist Art. 6 Abs. 1 Buchst. b DSGVO, weil du die App auf deinen Wunsch bekommst. Bei Apple kann die Verarbeitung auch in den USA stattfinden.</p>
+<p>Ich lösche die Kennung, wenn du die App nicht mehr nutzen willst. Bei Apple lässt sich ein Gerät erst zum Ende des laufenden Entwicklerjahres entfernen.</p>
+
+<h2>Wenn du schreibst</h2>
+<p>Schreibst du mir eine E-Mail, verwende ich deine Angaben nur, um zu antworten, und lösche sie, wenn sie nicht mehr nötig sind. Rechtsgrundlage ist Art. 6 Abs. 1 Buchst. f DSGVO. Schick bitte keine Kontodaten, PINs oder Passwörter.</p>
+
+<h2>Deine Rechte</h2>
+<p>Du kannst Auskunft über deine Daten verlangen, sie berichtigen, löschen oder ihre Verarbeitung einschränken lassen und sie in einem gängigen Format erhalten. <strong>Verarbeitungen, die auf einem berechtigten Interesse beruhen, kannst du jederzeit widersprechen.</strong> Eine E-Mail genügt.</p>
+<p>Du kannst dich auch bei einer Datenschutzaufsicht beschweren, zum Beispiel bei der für mich zuständigen: <mark>Aufsichtsbehörde deines Bundeslandes</mark>.</p>
+<p>Stand: Dezember 2026</p>
+</main>
+<footer><div class="in"><a href="index.html">Startseite</a><a href="impressum.html">Impressum</a><a href="datenschutz.html">Datenschutz</a></div></footer>
+</body>
+</html>
