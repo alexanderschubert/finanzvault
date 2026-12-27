@@ -79,7 +79,7 @@ nav a{text-decoration:none;display:inline-flex;align-items:center;min-height:44p
 .safe .two{grid-template-columns:minmax(0,4fr) minmax(0,7fr)}
 .safe .txt p,.safe dd{color:#d0e7de}
 .safe .two>img{border-radius:22px;width:100%;max-width:400px;box-shadow:0 30px 60px -12px #02140ecc}
-#eigene .in>p{max-width:66ch;margin:16px 0 34px}dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:26px 40px;margin-top:10px}
+#eigene .in>p{max-width:66ch;margin:16px 0}#eigene dl{margin-top:34px}#eigene a,.mob a{color:inherit;font-weight:600;text-underline-offset:4px}dl{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:26px 40px;margin-top:10px}
 dt{font-weight:700;font-size:19px}
 
 .more{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:36px 48px;margin-top:44px}
@@ -124,13 +124,13 @@ footer .in{display:flex;flex-wrap:wrap;align-items:center;gap:16px 20px;padding-
   <div class="in">
     <nav aria-label="Hauptmenü">
       <b><img src="img/icon.png" width="40" height="40" alt="">FinanzVault</b>
-      <a href="#funktionen">Funktionen</a><a href="#umzug">Umzug</a><a href="#sicherheit">Sicherheit</a><a href="#fragen">Fragen</a><a href="#laden">Selbst bauen</a>
+      <a href="#funktionen">Funktionen</a><a href="#umzug">Umzug</a><a href="#sicherheit">Sicherheit</a><a href="#fragen">Fragen</a><a href="#laden">Laden</a>
     </nav>
     <div class="top">
       <div class="say">
         <h1>Alle Konten in einer App, die nur du öffnen kannst</h1>
         <p>FinanzVault zeigt dir Umsätze, Monatsplan, Kredite und Kreditkarten auf Mac, iPad und iPhone. Deine Daten liegen verschlüsselt auf deinen Geräten, ohne Server und ohne Benutzerkonto.</p>
-        <div class="acts"><a class="go" href="https://github.com/alexanderschubert/finanzvault">Auf GitHub ansehen</a><a class="alt" href="#funktionen">Funktionen ansehen</a></div>
+        <div class="acts"><a class="go" href="https://github.com/alexanderschubert/finanzvault/releases/latest/download/FinanzVault.dmg">Für Mac laden</a><a class="alt" href="#funktionen">Funktionen ansehen</a></div>
         <ul class="os" aria-label="Verfügbar für">
           <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 5h14v10H5zM2 19h20"/></svg>Mac</li>
           <li><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 2.5h8a1.5 1.5 0 0 1 1.5 1.5v16a1.5 1.5 0 0 1-1.5 1.5H8A1.5 1.5 0 0 1 6.5 20V4A1.5 1.5 0 0 1 8 2.5zM11 18.5h2"/></svg>iPhone</li>
@@ -163,7 +163,7 @@ footer .in{display:flex;flex-wrap:wrap;align-items:center;gap:16px 20px;padding-
 </div></section>
 
 <section class="band mint" id="monatsplan"><div class="in two flip">
-  <img class="shot" loading="lazy" src="img/monatsplan.jpg" width="1230" height="800" alt="Monatsplan als Tabelle mit geplanten, bezahlten und offenen Beträgen">
+  <img class="shot" loading="lazy" src="img/monatsplan.jpg" width="1192" height="775" alt="Monatsplan als Tabelle mit geplanten, bezahlten und offenen Beträgen">
   <div class="txt">
     <h2>Du siehst, was diesen Monat übrig bleibt</h2>
     <p>Der Monatsplan stellt dein Einkommen allen festen Kosten gegenüber: geplant, bezahlt und noch offen.</p>
@@ -202,13 +202,22 @@ footer .in{display:flex;flex-wrap:wrap;align-items:center;gap:16px 20px;padding-
 <section class="band"><div class="in">
   <h2>Kredite und Karten ohne Überraschung</h2>
   <div class="pair">
-    <figure><img class="shot" loading="lazy" src="img/kredite.jpg" width="1236" height="440" alt="Verlauf der Restschuld mit zwei Krediten"><figcaption><h3>Kredite</h3>Restschuld, Gesamtkosten und Tilgungsplan. Ein Rechner zeigt, wie viel früher du mit einer höheren Rate fertig bist.</figcaption></figure>
-    <figure><img class="shot" loading="lazy" src="img/kreditkarten.jpg" width="1236" height="456" alt="Kreditkarte mit verfügbarem Betrag und Abrechnungen"><figcaption><h3>Kreditkarten</h3>Verfügbarer Betrag, laufende Abrechnung und der Tag, an dem abgebucht wird.</figcaption></figure>
+    <figure><img class="shot" loading="lazy" src="img/kredite.jpg" width="1192" height="440" alt="Verlauf der Restschuld mit zwei Krediten"><figcaption><h3>Kredite</h3>Restschuld, Gesamtkosten und Tilgungsplan. Ein Rechner zeigt, wie viel früher du mit einer höheren Rate fertig bist.</figcaption></figure>
+    <figure><img class="shot" loading="lazy" src="img/kreditkarten.jpg" width="1192" height="456" alt="Kreditkarte mit verfügbarem Betrag und Abrechnungen"><figcaption><h3>Kreditkarten</h3>Verfügbarer Betrag, laufende Abrechnung und der Tag, an dem abgebucht wird.</figcaption></figure>
   </div>
 </div></section>
 
+<section class="band" id="vertraege"><div class="in two">
+  <div class="txt">
+    <h2>Verträge und Abos findet die App selbst</h2>
+    <p>FinanzVault erkennt Zahlungen, die regelmäßig wiederkommen. Du übernimmst, was ein Vertrag ist, und trägst Laufzeit und Kündigungsfrist ein.</p>
+    <ul><li>Was du im Monat und im Jahr zahlst</li><li>Bis wann du kündigen musst</li><li>Eigene Arten, zum Beispiel Leasing</li></ul>
+  </div>
+  <img class="shot" loading="lazy" src="img/vertraege.jpg" width="1192" height="480" alt="Sechs erkannte Verträge mit Betrag und Rhythmus">
+</div></section>
+
 <section class="band mint" id="kontoauszuege"><div class="in two flip">
-  <img class="shot" loading="lazy" src="img/kontoauszuege.jpg" width="1228" height="800" alt="Galerie der Kontoauszüge mit Vorschaubildern und Filtern für Zeitraum, Status und Konto">
+  <img class="shot" loading="lazy" src="img/kontoauszuege.jpg" width="1192" height="775" alt="Galerie der Kontoauszüge mit Vorschaubildern und Filtern für Zeitraum, Status und Konto">
   <div class="txt">
     <h2>Kontoauszüge liegen dort, wo du sie suchst</h2>
     <p>Du öffnest die Seite deiner Bank direkt in FinanzVault und meldest dich dort selbst an. Jedes PDF, das du lädst, wird verschlüsselt abgelegt, und mit „Alles holen“ sucht die App neue Auszüge und Umsätze selbst. Auf iPhone und iPad kannst du ein PDF auch über „Teilen“ an FinanzVault geben.</p>
@@ -241,6 +250,7 @@ footer .in{display:flex;flex-wrap:wrap;align-items:center;gap:16px 20px;padding-
 <section class="band mint" id="eigene"><div class="in">
   <h2>Deine App, deine eigenen Zugänge</h2>
   <p>FinanzVault ist ein Open-Source-Projekt ohne Firma und ohne Server dahinter. Alles läuft lokal auf deinen Geräten. Deshalb gibt es auch keinen gemeinsamen Zugang zu den Banken: Wer Umsätze abrufen will, registriert seine Zugänge selbst.</p>
+  <p><a href="https://github.com/alexanderschubert/finanzvault/blob/main/docs/bank-verbinden.md">Bank verbinden: die Anleitung Schritt für Schritt</a></p>
   <dl>
     <div><dt>FinTS für Sparkassen und viele Banken</dt><dd>Du beantragst eine eigene FinTS-Registrierungsnummer bei der Deutschen Kreditwirtschaft (fints.org) und trägst sie in der App ein.</dd></div>
     <div><dt>PSD2 für weitere Banken</dt><dd>Du legst beim Dienst Enable Banking eine eigene Anwendung an und lädst deren Schlüssel in die App.</dd></div>
@@ -270,19 +280,19 @@ footer .in{display:flex;flex-wrap:wrap;align-items:center;gap:16px 20px;padding-
 
 <section class="band get" id="laden"><div class="in two">
   <div class="txt">
-    <h2>Bau dir dein FinanzVault</h2>
-    <p>Eine fertige App zum Herunterladen gibt es nicht. Du baust sie aus dem Quellcode, dann gehört sie ganz dir. Du brauchst einen Mac mit macOS 26 und das kostenlose Xcode 26 oder neuer.</p>
-    <div class="acts"><a class="go" href="https://github.com/alexanderschubert/finanzvault#selbst-bauen">Anleitung auf GitHub</a></div>
+    <h2>FinanzVault für deinen Mac</h2>
+    <p>Für Macs mit Apple-Chip oder Intel, ab macOS 26. Die App ist von Apple notarisiert, also auf Schadsoftware geprüft. Beim ersten Start fragt macOS einmal nach, ob du sie öffnen möchtest.</p>
+    <div class="acts"><a class="go" href="https://github.com/alexanderschubert/finanzvault/releases/latest/download/FinanzVault.dmg">Version 4.3 laden</a><span>23 MB</span></div>
   </div>
   <ol>
-    <li>Lade den Quellcode von GitHub.</li>
-    <li><span>Starte im Terminal <code>./build.sh --open</code></span></li>
-    <li>Lege in der App dein Passwort fest.</li>
+    <li>Öffne die geladene Datei FinanzVault.dmg.</li>
+    <li>Zieh FinanzVault in den Ordner Programme.</li>
+    <li>Starte die App und lege dein Passwort fest.</li>
   </ol>
   </div>
   <div class="in"><div class="mob">
     <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 3h10A1.5 1.5 0 0 1 15 4.5V7M9 20H3.5A1.5 1.5 0 0 1 2 18.5v-14A1.5 1.5 0 0 1 3.5 3M13.5 9h6A1.5 1.5 0 0 1 21 10.5v9a1.5 1.5 0 0 1-1.5 1.5h-6a1.5 1.5 0 0 1-1.5-1.5v-9A1.5 1.5 0 0 1 13.5 9z"/></svg>
-    <div><h3>Auch für iPhone und iPad</h3><p>Mit denselben Konten, Umsätzen und dem Monatsplan, ab iOS 26 und iPadOS 26. Dafür brauchst du ein eigenes Apple-Entwicklerkonto, denn Apple schaltet jedes Gerät einzeln frei.</p></div>
+    <div><h3>Auch für iPhone und iPad</h3><p>Mit denselben Konten, Umsätzen und dem Monatsplan, ab iOS 26 und iPadOS 26. Diese Version <a href="https://github.com/alexanderschubert/finanzvault#selbst-bauen">baust du selbst</a>, dafür brauchst du ein eigenes Apple-Entwicklerkonto.</p></div>
   </div></div>
 </section>
 </main>

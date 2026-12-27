@@ -1,0 +1,44 @@
+name: Fehler melden
+description: Etwas funktioniert nicht wie erwartet
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Issues sind öffentlich.** Bitte keine PINs, IBANs, Namen, Beträge, Schlüssel oder Registrierungsnummern eintragen und Bilder vorher schwärzen.
+        Sicherheitslücken bitte [vertraulich melden](https://github.com/alexanderschubert/finanzvault/security/advisories/new).
+  - type: textarea
+    id: was
+    attributes:
+      label: Was ist passiert?
+      description: Was hast du gemacht, was hast du erwartet, was kam stattdessen?
+    validations: { required: true }
+  - type: input
+    id: version
+    attributes:
+      label: Version von FinanzVault
+      description: Mac, Menü „FinanzVault“ > „Über FinanzVault“. iPhone unter „Mehr“.
+      placeholder: "4.3"
+    validations: { required: true }
+  - type: dropdown
+    id: geraet
+    attributes:
+      label: Gerät
+      options: [Mac, iPhone, iPad]
+      multiple: true
+    validations: { required: true }
+  - type: input
+    id: system
+    attributes: { label: Version des Systems, placeholder: macOS 26.3 }
+  - type: dropdown
+    id: weg
+    attributes:
+      label: Betrifft es einen Abruf?
+      options: [Nein, FinTS, PSD2, Webseite (PayPal oder American Express), Datei-Import, Paperless]
+  - type: checkboxes
+    id: privat
+    attributes:
+      label: Vor dem Absenden
+      options:
+        - label: Mein Text und meine Bilder enthalten keine persönlichen Daten.
+          required: true
