@@ -5,7 +5,7 @@
 <key>FinanzVaultGroup</key><string>__TEAM__.__ID__</string>
 <key>CFBundleDevelopmentRegion</key><string>de</string>
 <key>CFBundleName</key><string>FinanzVaultWidget</string>
-<key>CFBundleDisplayName</key><string>FinanzVault</string>
+<key>CFBundleDisplayName</key><string>__NAME__</string>
 <key>CFBundleExecutable</key><string>FinanzVaultWidget</string>
 <key>CFBundlePackageType</key><string>XPC!</string>
 <key>CFBundleSupportedPlatforms</key><array><string>MacOSX</string></array>

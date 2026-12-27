@@ -1,7 +1,8 @@
 #!/bin/zsh
 # Closes the window, quits, and starts again: the window has to come back.
 set -u
-app=~/Applications/FinanzVault.app/Contents/MacOS/FinanzVault
+source ${0:A:h}/ids.sh
+app=$dev_app/Contents/MacOS/FinanzVault
 store=/tmp/FinanzVault-window/db.fvault
 rm -rf ${store:h}
 for step in close check; do

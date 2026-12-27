@@ -37,7 +37,7 @@ Von Apple notarisiert · Apple-Chip und Intel · ab macOS 26
 
 Beim ersten Start legst du ein Passwort fest. Vergisst du es, lassen sich die Daten nicht mehr öffnen.
 
-FinanzVault sucht nicht selbst nach Updates. Neue Versionen stehen unter [Releases](https://github.com/alexanderschubert/finanzvault/releases), was sich ändert, steht in [CHANGELOG.md](CHANGELOG.md).
+Ab Version 4.4 findet und installiert die Mac-App neue Versionen selbst, wenn du es erlaubst (Menü „FinanzVault“ > „Nach Updates suchen …“). Alle Versionen stehen unter [Releases](https://github.com/alexanderschubert/finanzvault/releases), was sich ändert, steht in [CHANGELOG.md](CHANGELOG.md).
 
 ## Du brauchst eigene Zugänge
 
@@ -94,7 +94,7 @@ cd finanzvault
 ./build.sh --open
 ```
 
-Das baut die Mac-App und legt sie in `~/Applications`. Signiert wird mit deinem Apple-Entwicklerzertifikat oder, falls keines da ist, nur für deinen Mac.
+Das baut die Mac-App als „FinanzVault Dev“ und legt sie in `~/Applications`. Sie hat eine eigene Datenbank und stört eine geladene FinanzVault-App nicht. Signiert wird mit deinem Apple-Entwicklerzertifikat oder, falls keines da ist, nur für deinen Mac.
 
 Für Widgets, iPhone und iPad brauchst du ein Apple-Entwicklerkonto und für iPhone und iPad zusätzlich [XcodeGen](https://github.com/yonaskolb/XcodeGen). Kopiere die Vorlage und trage deine eigene Team-ID und Kennung ein:
 
@@ -124,7 +124,7 @@ Teste nie mit falschen PINs gegen eine echte Bank, das kann deinen Zugang sperre
 | `tools` | Skripte zum Prüfen und Verpacken |
 | `website` | die Webseite |
 
-Entwickelt wird auf `dev`, `main` ist der freigegebene Stand. Wie du mitmachst, steht in [CONTRIBUTING.md](CONTRIBUTING.md).
+Entwickelt wird auf `dev`, `main` ist der freigegebene Stand, siehe [Entwicklung und Veröffentlichung](docs/ENTWICKLUNG.md). Wie du mitmachst, steht in [CONTRIBUTING.md](CONTRIBUTING.md).
 
 ## Rechtlicher Hinweis
 

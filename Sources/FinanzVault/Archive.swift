@@ -193,7 +193,7 @@ enum Store {
 
     static var url: URL {
         if let path = ProcessInfo.processInfo.environment["APP_STORE"], !path.isEmpty { return URL(fileURLWithPath: path) }
-        return URL.applicationSupportDirectory.appending(path: "FinanzVault/FinanzVault.fvault")
+        return URL.applicationSupportDirectory.appending(path: "\(Variant.folder)/FinanzVault.fvault")
     }
 
     /// Touch ID and PIN for this Mac. Useless elsewhere, so never part of a backup.
@@ -249,4 +249,13 @@ enum Store {
             fatalError("Could not create the in-memory database: \(error)")
         }
     }
+}
+
+/// The app for work on FinanzVault is an app of its own beside the published one: another
+/// name and id, so also other settings and accesses, and folders of its own. `build.sh`
+/// makes it, `tools/release.sh` the published one.
+nonisolated enum Variant {
+    static let isDevelopment = Bundle.main.object(forInfoDictionaryKey: "FinanzVaultChannel") as? String == "dev"
+    /// In "Application Support" and in iCloud Drive.
+    static let folder = isDevelopment ? "FinanzVault Dev" : "FinanzVault"
 }
