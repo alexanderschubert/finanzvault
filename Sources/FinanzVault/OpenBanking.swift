@@ -163,7 +163,10 @@ final class OpenBankingRun {
             let draft = ImportDraft(name: connection.bank, file: ImportFile(app: "PSD2-Abruf", accounts: accounts), targets: targets, session: id)
             let plans = model.plans(for: draft)
             if plans.allSatisfy({ $0.fresh.isEmpty && $0.target != .new }) {
-                for plan in plans { if case .existing(let id) = plan.target { model.fillDetails(of: id, from: plan.bookings) } }
+                for plan in plans { if case .existing(let id) = plan.target {
+                    model.fillDetails(of: id, from: plan.bookings)
+                    if let closing = plan.closing { model.setBankBalance(closing.cents, of: id, on: closing.date) }
+                } }
                 model.save()
                 model.noteOpenBanking(id, plans)
                 run.step = .done("Es gibt nichts Neues.")

@@ -51,7 +51,7 @@ struct BookingsPage: View {
         let scope = scope
         let isBalance = model.categoryID == nil && model.place != .uncategorized
         let all = scope.entries
-        let opening = isBalance ? (account.map { [$0] } ?? accounts).reduce(0) { $0 + $1.openingCents } : 0
+        let opening = isBalance ? (account.map { [$0] } ?? accounts).reduce(0) { $0 + ledger.opening(of: $1) } : 0
         let showsDays = isBalance && dayBalance
         let shown = shown(days: showsDays), visible = shown.bookings
         let dayEnds = showsDays ? Analysis.dayEnds(all, opening: opening) : [:]

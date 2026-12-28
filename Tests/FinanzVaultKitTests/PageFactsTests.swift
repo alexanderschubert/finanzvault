@@ -16,4 +16,10 @@ struct PageFactsTests {
         #expect(StatementRow.isHere("06 Dez. 2026", in: [a, b]) && StatementRow.isHere("Kontoauszug 3/2026", in: [a, b]))
         #expect(!StatementRow.isHere("06 Nov. 2026", in: [a, b]) && !StatementRow.isHere("Kontoauszug 4/2026", in: [a, b]) && !StatementRow.isHere("Dezember 2026", in: [a, b]))
     }
+
+    @Test func balanceOfACard() {
+        for (texts, value) in [(["Gesamtsaldo 1.234,56 €"], -123_456), (["Aktueller Saldo € 87,10"], -8_710), (["Offener Betrag: 0,00 €"], 0), (["Aktueller Saldo -12,00 €"], 1_200),
+                               (["Kontostand 50,00 €", "Gesamtsaldo 70,00 €"], -7_000), (["Saldo der letzten Abrechnung 300,00 € Gesamtsaldo 412,30 € Verfügbar 900,00 €"], -41_230)] as [([String], Int?)] { #expect(PageBalance.read(texts) == value, "\(texts)") }
+        for texts in [["Saldo der letzten Abrechnung 300,00 €"], ["Verfügbarer Betrag 900,00 €"], ["Gesamtsaldo 10,00 €", "Gesamtsaldo 20,00 €"], ["Letzter Kontostand 5,00 €"], ["Kontostand der Abrechnung 5,00 €"], ["Gesamtsaldo 12.345 Punkte"], []] { #expect(PageBalance.read(texts) == nil, "\(texts)") }
+    }
 }

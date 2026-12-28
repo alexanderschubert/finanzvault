@@ -32,7 +32,7 @@ private struct LoanList: View {
                     Button("Kleinkredit anlegen") { model.newSmallLoan() }
                 }
             } else {
-                let banks = loans.filter { !$0.isSmall }, points = DebtChart.points(banks.map { ($0.terms(extras), sums[$0.uid]?.schedule ?? []) })
+                let banks = loans.filter { !$0.isSmall }, points = DebtChart.points(banks.map { ($0.terms(extras), sums[$0.uid]?.schedule ?? [], sums[$0.uid]?.left ?? 0) })
                 ScrollView {
                     VStack(alignment: .leading, spacing: Space.section) {
                         section("Kredite", "percent", banks, sums, points, empty: "Noch kein Bankkredit.") { model.openLoan(nil) }
@@ -361,12 +361,11 @@ private struct LoanPage: View {
     // MARK: Overview
 
     private func overview(_ isSmall: Bool, _ terms: LoanTerms, _ schedule: [Installment], _ plain: [Installment], _ states: [Int: LoanPayments.State]) -> some View {
-        let whole = isSmall ? schedule.reduce(0) { $0 + $1.amount + $1.extra } : terms.principal
-        let left = isSmall ? schedule.open(states) : terms.remaining(on: .now, in: schedule), paid = max(0, whole - left)
+        let sum = LoanSum(terms, schedule, states), whole = sum.whole, left = sum.left, paid = max(0, whole - left), so = sum.progress
         let interest = schedule.reduce(0) { $0 + $1.interest }, saved = plain.reduce(0) { $0 + $1.interest } - interest
         // A new loan has no bookings yet, so the day decides.
         func settled(_ row: Installment) -> Bool { states[row.number]?.isSettled ?? (row.date <= .now) }
-        let next = schedule.first { !settled($0) }, done = schedule.count(where: settled)
+        let next = schedule.first { !settled($0) }
         return Card(title: "", name: "loan-overview", area: "loan") {
             HStack(alignment: .top, spacing: Space.lg) {
                 fact(isSmall ? "Noch offen" : "Restschuld", Money.format(left), "von \(Money.format(whole))", .leading)
@@ -379,11 +378,12 @@ private struct LoanPage: View {
                 .accessibilityLabel("Getilgt")
                 .accessibilityValue("\(Money.format(paid)) von \(Money.format(whole))")
             Flex(spacing: Space.lg, lines: Space.xs) {
-                Text("\(done) von \(schedule.count) Raten bezahlt" + (paid > 0 ? isSmall ? ", zusammen \(Money.format(paid))" : " · \(Money.format(paid)) getilgt" : ""))
+                Text("\(so.count) von \(schedule.count) Raten bezahlt" + (so.paid > 0 ? ", zusammen \(Money.format(so.paid))" : ""))
                 if !narrow { Spacer(minLength: 0) }
                 if let next { Text("\(states[next.number] == .open ? "Offene Rate" : "Nächste Rate") \(Money.format(next.amount)) \(states[next.number] == .open ? "vom" : "am") \(Day.text(next.date))") }
             }
             .foregroundStyle(.secondary).monospacedDigit()
+            if so.extra > 0 || !isSmall && so.interest > 0 { Text(Self.split(so, isSmall)).foregroundStyle(.secondary).monospacedDigit().fixedSize(horizontal: false, vertical: true) }
             if !isSmall || interest > 0 {
             Divider().padding(.vertical, Space.xs)
             HStack(alignment: .firstTextBaseline, spacing: Space.lg) {
@@ -399,6 +399,14 @@ private struct LoanPage: View {
             }
             }
         }
+    }
+
+    /// Interest pays off nothing, so the installments add up to more than what is repaid.
+    private static func split(_ so: LoanProgress, _ isSmall: Bool) -> String {
+        let extra = so.extra > 0 ? "\(Money.format(so.extra)) Sondertilgung" : ""
+        if isSmall { return "Dazu \(extra)" }
+        let parts = so.interest > 0 ? "Davon \(Money.format(so.principal)) Tilgung und \(Money.format(so.interest)) Zinsen" : ""
+        return [parts, extra.isEmpty ? "" : parts.isEmpty ? "Dazu \(extra)" : "dazu \(extra)"].filter { !$0.isEmpty }.joined(separator: ", ") + (extra.isEmpty ? "" : ", zusammen \(Money.format(so.repaid)) getilgt")
     }
 
     private static func month(_ date: Date) -> String { date.formatted(.dateTime.month(.abbreviated).year().locale(german)) }

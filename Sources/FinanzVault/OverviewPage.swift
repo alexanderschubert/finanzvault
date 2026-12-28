@@ -60,7 +60,7 @@ struct OverviewPage: View {
         let pairs = model.pairs.value.count, loose = ledger.looseCount
         return ScrollView {
             VStack(alignment: .leading, spacing: Space.lg) {
-                WealthCard(points: Analysis.balances(ledger.all, opening: accounts.reduce(0) { $0 + $1.openingCents }, days: days),
+                WealthCard(points: Analysis.balances(ledger.all, opening: accounts.reduce(0) { $0 + ledger.opening(of: $1) }, days: days),
                            days: $days)
                 if showsCards { cardSection(ledger) }
                 Flex {

@@ -59,11 +59,24 @@ enum SelfTest {
             check("sample transfers are already marked", model.transferPairs().isEmpty)
             if accounts.count == 3 {
                 let day = Day.parse("10.02.2020")!
-                model.add([.init(date: day, payee: "Karte", purpose: "Abrechnung", cents: -777)], to: accounts[0].uid)
-                model.add([.init(date: day, payee: "Zahlung", purpose: "", cents: 777)], to: accounts[2].uid)
-                check("a card payment is suggested as a transfer", model.transferPairs().count == 1)
+                @MainActor func own(_ kind: AccountKind) -> Account { accounts.first { $0.kind == kind.rawValue } ?? account }
+                let giro = own(.giro), savings = own(.savings), card = own(.card)
+                model.add([.init(date: day, payee: "Karte", purpose: "Abrechnung", cents: -777)], to: giro.uid)
+                model.add([.init(date: day, payee: "Zahlung", purpose: "", cents: 777)], to: card.uid)
+                @MainActor func sides(_ cents: Int) -> [Booking] { bookings().filter { abs($0.cents) == cents && $0.date == day } }
+                check("a card payment is a transfer by itself", sides(777).count == 2 && sides(777).allSatisfy { model.ledger.transfers.contains($0.categoryID ?? UUID()) } && model.transferPairs().isEmpty)
+                model.setCategory(Set(sides(777).map(\.uid)), nil)
+                model.settleTransfers()
+                check("taken out by hand it stays out", sides(777).allSatisfy { $0.categoryID == nil } && model.transferPairs().isEmpty)
+                model.setCategory(Set(sides(777).map(\.uid)), model.transferCategory().uid)
+                model.add([.init(date: day, payee: "Irgendwer", purpose: "", cents: -778)], to: giro.uid)
+                model.add([.init(date: day, payee: "Jemand", purpose: "", cents: 778)], to: savings.uid)
+                check("an unclear one is only suggested", sides(778).allSatisfy { $0.categoryID == nil } && model.transferPairs().count == 1)
                 if let pair = model.transferPairs().first { model.confirm(pair) }
                 check("a confirmed transfer is no longer suggested", model.transferPairs().isEmpty)
+                model.add([.init(date: day, payee: "Ich", purpose: "Sparen", cents: -779, details: .init(kind: "", value: nil, account: savings.iban, bic: ""))], to: giro.uid)
+                check("the IBAN of an own account makes a transfer", sides(779).first.map { model.ledger.transfers.contains($0.categoryID ?? UUID()) } == true)
+                bankBalance(model, savings)
             }
 
             // Recurring bookings: due dates, the bank delivering the same payment, and old files.
@@ -195,6 +208,7 @@ enum SelfTest {
                 let all = model.fetch(SpendCategory.self), bills = card.statements(model.ledger, count: 3)
                 let spent = bookings().filter { $0.accountID == card.uid && $0.cents < 0 && bills[1].period.contains($0.date) }.reduce(0) { $0 - $1.cents }
                 check("a closed card bill holds its period", bills.count == 3 && bills[1].isClosed && bills[1].cents == spent && spent > 0)
+                recognized(model, card, bills)
                 let coming = ComingPayment.bills(model.fetch(Account.self), model.ledger, all)
                 check("the next card bill is announced", coming.count == 1 && coming[0].cents < 0 && coming[0].date >= Day.calendar.startOfDay(for: .now))
             } else { check("a closed card bill holds its period", false) }
@@ -1498,6 +1512,12 @@ enum SelfTest {
         check("points survive the file", (try? Archive.read(JSONEncoder().encode(Archive(from: model.context))))?.accounts.first { $0.uid == club.uid }?.points == 12_345)
         check("points are no place for money", model.plans(for: ImportFile(app: "", accounts: [ImportedAccount(name: "PAYBACK")])).first?.target == .new)
         model.deleteAccount(club.uid)
+        check("with two accounts nobody guesses whose balance it is", browser.balanceAccount == nil)
+        let chosen = browser.account
+        browser.account = card.uid
+        await browser.readBalance(tells: true)
+        browser.account = chosen
+        check("the balance of the card is read, not that of the bill", card.bankCents == -41_230 && model.ledger.balance(of: card) == -41_230, "\(card.bankCents) \(browser.news)")
         check("a site is never called by its address", AppModel.siteName(Account(name: "Amex", bank: "https://www.americanexpress.com/de", kind: .card, openingCents: 0)) == "American Express" && AppModel.siteName(Account(name: "AMEX", bank: "", kind: .card, openingCents: 0)) == "American Express" && AppModel.siteName(giro) == giro.bank, AppModel.siteName(Account(name: "AMEX", bank: "", kind: .card, openingCents: 0)))
         do {
             let file = ImportFile(app: "CSV-Datei", accounts: [ImportedAccount(name: "irgendwas", result: ImportResult(bookings: [.init(date: .now, payee: "Eins", purpose: "", cents: -100), .init(date: .now, payee: "Zwei", purpose: "", cents: -200)]))])
@@ -1953,7 +1973,7 @@ enum SelfTest {
         _ = await wait(restart) { if case .preview(let r) = $0 { refetched = r; return true } else { return false } }
         check("an emptied account is fetched from the start", refetched.first?.fresh.count == 3 && refetched.first?.ours == 197_501, "\(refetched.first?.fresh.count ?? -1)")
         restart.take(refetched)
-        check("its opening balance fits the bank", account.openingCents == 0 && bookings().count == 3)
+        check("its opening balance fits the bank", model.ledger.opening(of: account) == 0 && account.openingCents == 0 && bookings().count == 3)
 
         // The opening balance is off, as after a file that begins in the middle.
         func again() async -> (BankRun, BankResult?) {
@@ -1963,26 +1983,20 @@ enum SelfTest {
             _ = await wait(run) { if case .preview(let r) = $0 { found = r.first; return true } else { return false } }
             return (run, found)
         }
-        func now(_ run: BankRun) -> BankResult? { if case .preview(let r) = run.step { r.first } else { nil } }
         func balance() -> Int { Ledger(model.fetch(Booking.self), []).balance(of: account) }
-        account.openingCents = -8_054
+        (account.bankDay, account.openingCents) = (nil, -8_054)
         model.save()
         let (low, lowResult) = await again()
-        check("a wrong opening balance is noticed", lowResult?.differs == true && lowResult?.rest == 8_054 && lowResult?.doubts.isEmpty == true, "\(lowResult?.rest ?? 0) \(lowResult?.doubts.count ?? -1)")
+        check("a wrong opening balance is noticed", lowResult?.differs == true && lowResult?.ours == 189_447 && lowResult?.doubts.isEmpty == true, "\(lowResult?.ours ?? 0) \(lowResult?.doubts.count ?? -1)")
         if case .preview(let r) = low.step { low.take(r) }
-        check("nothing changes without a yes", account.openingCents == -8_054)
-        let (fixed, _) = await again()
-        fixed.change(PracticeBank.iban) { $0.aligns = true }
-        if case .preview(let r) = fixed.step { fixed.take(r) }
-        check("aligning sets the opening balance", account.openingCents == 0 && balance() == 197_501 && bookings().count == 3)
+        check("the balance of the bank is taken without asking", account.openingCents == 0 && balance() == 197_501 && bookings().count == 3)
         // A booking the bank does not know.
         if let last = bookings().map(\.date).max() {
             let extra = Booking(ImportedBooking(date: last, payee: "Doppelt", purpose: "", cents: -8_054), account: account.uid, category: nil)
             model.context.insert(extra); model.save()
             let (run, found) = await again()
-            check("a booking the bank does not know is found", found?.doubts.first?.id == extra.uid && found?.doubts.first?.solves == true, "\(found?.doubts.map(\.booking.name) ?? [])")
+            check("a booking the bank does not know is found", found?.doubts.first?.id == extra.uid && found?.doubts.first?.solves == true && balance() == 197_501, "\(found?.doubts.map(\.booking.name) ?? [])")
             run.change(PracticeBank.iban) { $0.removing = [extra.uid] }
-            check("without it the balances agree", now(run)?.rest == 0)
             if case .preview(let r) = run.step { run.take(r) }
             check("it goes, the others stay, and a copy is kept", bookings().count == 3 && balance() == 197_501 && account.openingCents == 0
                 && (try? FileManager.default.contentsOfDirectory(atPath: Store.url.deletingLastPathComponent().path))?.contains { $0.hasPrefix("Vor Angleichen") } == true)
@@ -2115,6 +2129,47 @@ enum SelfTest {
         if let saved { model.context.delete(saved) }
         bookings().forEach(model.context.delete)
         model.context.delete(account)
+        model.save()
+    }
+
+    /// The balance of the bank counts, whatever the bookings add up to.
+    private static func bankBalance(_ model: AppModel, _ account: Account) {
+        let was = model.ledger.balance(of: account), opening = account.openingCents, today = Day.calendar.startOfDay(for: .now)
+        @MainActor func now() -> Int { model.ledger.balance(of: account) }
+        model.setBankBalance(123_456, of: account.uid); model.save()
+        check("the balance of the bank is taken over", now() == 123_456 && account.bankText != nil)
+        model.add([.init(date: Day.parse("01.03.2019")!, payee: "Nachgetragen", purpose: "", cents: -5_000)], to: account.uid)
+        check("an older booking does not move it", now() == 123_456)
+        let ends = Analysis.monthEnds(model.ledger.list(of: account.uid).map(\.entry), opening: model.ledger.opening(of: account))
+        check("the course ends at the balance of the bank", ends.last?.cents == 123_456)
+        account.bankDay = Day.calendar.date(byAdding: .day, value: -1, to: today); model.save()
+        model.add([.init(date: today, payee: "Heute", purpose: "", cents: -1_000)], to: account.uid)
+        check("what comes later still counts", now() == 122_456)
+        check("it survives the file", (try? Archive.read(JSONEncoder().encode(Archive(from: model.context))))?.accounts.first { $0.uid == account.uid }?.bankCents == 123_456)
+        model.setBankBalance(DayBalance(date: Day.parse("01.01.2019")!, cents: 1), of: account.uid, newest: nil)
+        check("an old file does not replace it", account.bankCents == 123_456)
+        for booking in model.fetch(Booking.self) where booking.accountID == account.uid && ["Nachgetragen", "Heute"].contains(booking.payee) { model.context.delete(booking) }
+        (account.bankCents, account.bankDay, account.openingCents) = (0, nil, opening)
+        model.save()
+        check("without the bank the bookings count again", now() == was)
+    }
+
+    /// Without a day typed in, the bookings tell when the card bills.
+    private static func recognized(_ model: AppModel, _ card: Account, _ bills: [CardTerms.Statement]) {
+        let days = (card.billingDay, card.dueDay)
+        var added: [Booking] = []
+        for bill in bills.dropFirst() {
+            let paid = Day.calendar.date(byAdding: .day, value: 7, to: bill.period.end)!
+            guard paid <= .now, bill.cents > 0 else { continue }
+            let new = Booking(ImportedBooking(date: paid, payee: "ZAHLUNG ERHALTEN. BESTEN DANK", purpose: "", cents: bill.cents), account: card.uid, category: nil)
+            model.context.insert(new); added.append(new)
+        }
+        (card.billingDay, card.dueDay) = (0, 0)
+        model.save()
+        let plan = card.plan(model.ledger), found = card.statements(model.ledger, count: 3)
+        check("the bills are recognized from the bookings", !added.isEmpty && plan.isDetected && found.last?.cents == bills.last?.cents && found.last?.isSettled == true, "\(plan.terms?.billingDay ?? 0) \(found.map(\.cents)) \(bills.map(\.cents))")
+        added.forEach(model.context.delete)
+        (card.billingDay, card.dueDay) = days
         model.save()
     }
 

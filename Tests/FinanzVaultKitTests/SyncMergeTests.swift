@@ -34,6 +34,16 @@ struct SyncMergeTests {
         #expect(get("accounts")["A"]?["name"] as? String == "Meins")
     }
 
+    @Test func theLaterBalanceOfTheBankCounts() throws {
+        func account(_ cents: Int, _ day: Double) -> [String: [R]] { ["accounts": [["uid": "A", "name": "Giro", "bankCents": cents, "bankDay": day]]] }
+        // The same amount as before on one side: alone, the fields would mix.
+        for (mine, theirs) in [(account(100, 3), account(80, 2)), (account(80, 2), account(100, 3))] {
+            let a = try merged(account(100, 1), mine, theirs)("accounts")["A"]
+            #expect(a?["bankCents"] as? Int == 100 && a?["bankDay"] as? Double == 3)
+        }
+        #expect(try merged(account(100, 1), account(100, 1), ["accounts": [giro]])("accounts")["A"]?["bankDay"] == nil)
+    }
+
     @Test func clearedFieldStaysCleared() throws {
         let cat: R = ["uid": "C", "name": "Essen"]
         let base = ["accounts": [giro], "categories": [cat], "bookings": [booking("1", category: "C")]]
