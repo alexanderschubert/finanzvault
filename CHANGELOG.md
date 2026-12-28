@@ -1,5 +1,10 @@
 # Änderungen
 
+## 4.5.1 (28.12.2026)
+
+- Kredite: Anzahl der bezahlten Raten, gezahlte Summe und Restschuld passen immer zusammen, offene Raten zählen nicht als getilgt
+- Kredite zeigen, wie viel von den gezahlten Raten Tilgung und wie viel Zinsen sind
+
 ## 4.5 (28.12.2026)
 
 - Der Kontostand kommt immer von der Bank: Jeder Abruf übernimmt ihn, fehlende oder doppelte Umsätze verschieben ihn nicht mehr

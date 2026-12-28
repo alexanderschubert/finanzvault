@@ -6,9 +6,17 @@ extension Loan {
     var payMarks: LoanMarks { get { LoanMarks(marks, daily: isSmall && stepDays > 0) } set { marks = newValue.text } }
 }
 
-/// What a loan costs and what is still to pay.
+/// What a loan costs and what is still to pay. For a loan that is the debt, for a purchase all payments.
 struct LoanSum {
-    let schedule: [Installment], states: [Int: LoanPayments.State], left: Int, whole: Int
+    let schedule: [Installment], states: [Int: LoanPayments.State], progress: LoanProgress, left: Int, whole: Int
+
+    init(_ terms: LoanTerms, _ schedule: [Installment], _ states: [Int: LoanPayments.State]) {
+        (self.schedule, self.states) = (schedule, states)
+        // A new loan has no bookings yet, so the day decides.
+        progress = LoanProgress(terms, schedule) { states[$0.number]?.isSettled ?? ($0.date <= .now) }
+        left = terms.plan == nil ? progress.debt : progress.toPay
+        whole = terms.plan == nil ? terms.principal : schedule.reduce(0) { $0 + $1.amount + $1.extra }
+    }
 }
 
 extension AppModel {
@@ -40,11 +48,10 @@ extension AppModel {
         Dictionary(loans.map { ($0.uid, loanStates($0, $0.terms(extras).schedule() ?? [])) }) { a, _ in a }
     }
 
-    /// The debt of a bank loan follows its plan. For a purchase it is simply what is not paid yet.
+    /// Only what is paid counts as repaid, so the sum always fits the number of installments.
     func sum(of loan: Loan, _ extras: [LoanExtra]) -> LoanSum {
-        let terms = loan.terms(extras), schedule = terms.schedule() ?? [], states = loan.isSmall ? loanStates(loan, schedule) : [:]
-        if !loan.isSmall { return LoanSum(schedule: schedule, states: states, left: terms.remaining(on: .now, in: schedule), whole: loan.principalCents) }
-        return LoanSum(schedule: schedule, states: states, left: schedule.open(states), whole: schedule.reduce(0) { $0 + $1.amount + $1.extra })
+        let terms = loan.terms(extras), schedule = terms.schedule() ?? []
+        return LoanSum(terms, schedule, loanStates(loan, schedule))
     }
 
     /// nil: the bookings decide again.
@@ -58,11 +65,6 @@ extension AppModel {
         loan.payMarks = marks
         save()
     }
-}
-
-extension [Installment] {
-    /// The sum of what is not paid yet.
-    func open(_ states: [Int: LoanPayments.State]) -> Int { reduce(0) { $0 + (states[$1.number]?.isSettled ?? ($1.date <= .now) ? 0 : $1.amount) } }
 }
 
 extension LoanPayments.State {
@@ -157,7 +159,7 @@ struct LoanBookingsBar: View {
             }
             if loan.usesBookings {
                 Text(found == 0 ? "Noch keine passende Buchung gefunden. Wähle eine Kategorie oder tippe vor einer Rate auf den Kreis."
-                     : (found == 1 ? "1 Rate hat eine Buchung" : "\(found) Raten haben eine Buchung") + (open > 0 ? ", \(open == 1 ? "1 ist offen" : "\(open) sind offen").\(loan.isSmall ? "" : " Die Restschuld rechnet weiter nach Plan.")" : "."))
+                     : (found == 1 ? "1 Rate hat eine Buchung" : "\(found) Raten haben eine Buchung") + (open > 0 ? ", \(open == 1 ? "1 ist offen" : "\(open) sind offen").\(loan.isSmall ? "" : " Offene Raten zählen nicht als getilgt.")" : "."))
                     .font(.app(.callout)).foregroundStyle(open > 0 ? AnyShapeStyle(Tone.warning) : AnyShapeStyle(.secondary)).fixedSize(horizontal: false, vertical: true)
             }
         }
