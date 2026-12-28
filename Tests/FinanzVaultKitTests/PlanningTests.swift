@@ -81,6 +81,22 @@ private func day(_ s: String) -> Date { Day.parse(s)! }
     #expect(later.prefix(6) == base.prefix(6) && later[6].amount == 45_700 && later.count < base.count)
 }
 
+@Test func whatIsPaidAddsUp() throws {
+    let first = day("15.02.2026"), now = day("20.12.2026")
+    let terms = LoanTerms(principal: 1_000_000, yearlyRate: 9.9, installment: 19_560, first: first, extras: [.init(date: day("01.06.2026"), cents: 50_000), .init(date: day("01.03.2027"), cents: 20_000)])
+    let plan = try #require(terms.schedule()), all = LoanProgress(terms, plan, now: now) { $0.date <= now }
+    #expect(all.count == 11 && all.paid == 11 * 19_560 && all.paid == all.interest + all.principal && all.extra == 50_000)
+    #expect(all.debt == terms.remaining(on: now, in: plan) && all.debt == 1_000_000 - all.repaid)
+    // One installment is open: count, sum, and debt follow together.
+    let open = LoanProgress(terms, plan, now: now) { $0.date <= now && $0.number != 11 }
+    #expect(open.count == 10 && open.paid == 10 * 19_560 && open.debt == all.debt + plan[10].principal)
+    // A purchase: an extra repayment that is only planned is not paid yet.
+    let small = LoanTerms(principal: 30_000, yearlyRate: 0, installment: 5_000, first: first, extras: [.init(date: day("01.05.2026"), cents: 4_000)], plan: .init(count: 6))
+    let rows = try #require(small.schedule()), early = LoanProgress(small, rows, now: day("20.03.2026")) { $0.number <= 2 }
+    #expect(early.paid == 10_000 && early.extra == 0 && early.toPay == 20_000)
+    #expect(LoanProgress(small, rows, now: day("02.05.2026")) { $0.number <= 3 }.toPay == 11_000)
+}
+
 @Test func yearsAddUpToTheSchedule() throws {
     let start = Day.calendar.date(from: DateComponents(year: 2027, month: 1, day: 17))!
     let schedule = try #require(LoanTerms(principal: 1_154_530, yearlyRate: 10.7, installment: 40_700, first: start).schedule())

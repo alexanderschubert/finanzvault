@@ -194,6 +194,14 @@ enum PageScan {
     })()
     """
 
+    /// Short pieces of the page that name a balance, for `PageBalance` to read.
+    static let balances = """
+    (() => {
+    \(tools)
+      return all(document, "*").filter(el => !/^(SCRIPT|STYLE|NOSCRIPT)$/.test(el.tagName) && /saldo|kontostand|(offener|ausstehender|aktueller) (gesamt)?betrag|balance/i.test(el.textContent) && seen(el)).map(el => clean(el.innerText)).filter(t => t.length < 240 && /\\d,\\d{2}/.test(t)).slice(0, 80);
+    })()
+    """
+
     /// A window that stays open after the file came would cover the next row.
     static let close = """
     (() => {
@@ -305,6 +313,28 @@ extension BankBrowser {
         return points
     }
 
+    /// Only where the page can mean no other account: the one card of this site, or the one that was chosen.
+    var balanceAccount: UUID? {
+        guard let id = pointsAccount, site.accounts.count == 1 || id == account || site.url.host()?.lowercased().hasSuffix("americanexpress.com") == true else { return nil }
+        return id
+    }
+
+    /// Takes the balance the page shows for the card. Clicks nothing.
+    @discardableResult
+    func readBalance(tells: Bool = false) async -> Int? {
+        guard let id = balanceAccount, let page = top else { return nil }
+        let texts = (try? await page.evaluateJavaScript(PageScan.balances, in: nil, contentWorld: PageScan.world) as? [String]) ?? []
+        guard let cents = PageBalance.read(texts), let model, model.phase == .unlocked, let card = model.fetch(Account.self).first(where: { $0.uid == id }) else {
+            if tells { news = "Auf dieser Seite finde ich keinen eindeutigen Kontostand. Du kannst ihn unter „Konto bearbeiten“ selbst eintragen." }
+            return tells ? nil : lastBalance
+        }
+        model.setBankBalance(cents, of: id)
+        model.save()
+        lastBalance = cents
+        if tells { news = "Kontostand \(Money.format(cents)) in „\(card.name)“ übernommen." }
+        return cents
+    }
+
     /// Loaded from this row before and still on the shelf, or clearly the same day.
     func isHere(_ label: String) -> Bool {
         guard let list = model?.statements.list else { return false }
@@ -355,14 +385,17 @@ extension BankBrowser {
     /// signed in, and takes what is new.
     func fetchEverything(bookings: Bool) {
         guard loop == nil, let page = top else { return }
-        (found, report, trace, summary) = (nil, nil, [], "")
+        (found, report, trace, summary, lastBalance) = (nil, nil, [], "", nil)
         loop = Task {
             let before = taken
             var parts: [String] = []
             news = "Suche die Kontoauszüge …"
             wish = .statements
+            // The first page after signing in mostly shows the balance.
+            await readBalance()
             let all = await reach(.statements, on: page), new = all.filter { !isHere($0.label) }
             await readPoints()
+            if lastBalance == nil { await readBalance() }
             var total = new.isEmpty ? Outcome() : await load(new, .statements, on: page), skipped = all.count - new.count
             // Then the older ones, page by page.
             var tried: [String] = [], isInside = false, seen = Set(all.map(\.label))
@@ -395,9 +428,10 @@ extension BankBrowser {
                     parts.append(out.done > 0 ? "Umsätze geladen." : out.stopped ?? "Umsätze: Es kam keine Datei.")
                 } else if await readBookings(on: page) { parts.append(news) } else { parts.append("Umsätze nicht gefunden.") }
             }
+            if let cents = lastBalance == nil ? await readBalance() : lastBalance { parts.append("Kontostand \(Money.format(cents)).") } else if balanceAccount != nil { parts.append("Kontostand nicht gefunden.") }
             if let points = await readPoints() { parts.append("\(points.formatted(.number.locale(german))) PAYBACK-Punkte.") }
             if Task.isCancelled { parts.append("Angehalten.") }
-            if parts.contains(where: { $0.contains("nicht gefunden") }), report == nil { report = await describe(page) }
+            if parts.contains(where: { $0.contains("nicht gefunden") && !$0.hasPrefix("Kontostand") }), report == nil { report = await describe(page) }
             news = parts.joined(separator: " ")
             summary = ""
             loop = nil

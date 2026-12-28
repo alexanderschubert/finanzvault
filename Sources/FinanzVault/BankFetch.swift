@@ -121,23 +121,15 @@ struct BankResult: Identifiable {
     var all: [ImportedBooking] = []
     var skipped = 0
     var bank: Int?
-    /// What FinanzVault will show after taking over.
+    /// What FinanzVault would show with its own bookings alone. The balance of the bank counts.
     var ours: Int?
-    /// What the opening balance has to change by, for an account without any history.
-    var correction = 0
     /// Bookings that may explain a difference, and those the person wants to remove.
     var doubts: [DoubtfulBookings.Doubt] = []
     var removing: Set<UUID> = []
-    /// The opening balance takes the rest of the difference.
-    var aligns = false
     var notes: [String] = []
     var isFetched = false
     var id: String { account.id }
 
-    /// Without what the person removes.
-    var counted: Int? { ours.map { $0 - doubts.reduce(0) { removing.contains($1.id) ? $0 + $1.booking.cents : $0 } } }
-    /// What our balance lacks to that of the bank.
-    var rest: Int { if target != nil, isFetched, let bank, let counted { bank - counted } else { 0 } }
     var differs: Bool { if target != nil, isFetched, let bank, let ours { ours != bank } else { false } }
 }
 
@@ -480,8 +472,8 @@ final class BankRun {
             result.notes.append("Kein Kontostand: \(error.localizedDescription)")
         } }
         result.ours = own.map { balance($0, adding: result.fresh, model) } ?? result.bank
-        // Without a history, the balance of the bank decides where the account starts.
-        if own != nil, isBlank, result.isFetched, let bank = result.bank, let ours = result.ours { (result.correction, result.ours) = (bank - ours, bank) }
+        // Without a history there is nothing to compare.
+        if own != nil, isBlank, result.isFetched { result.ours = result.bank ?? result.ours }
         if let own, result.differs, let bank = result.bank, let ours = result.ours {
             let stored = model.fetch(Booking.self).filter { $0.accountID == own.uid && !$0.isFunding && ($0.recurringID == nil || !$0.importKey.isEmpty) }
             result.doubts = DoubtfulBookings.find(stored.map { .init(id: $0.uid, date: $0.date, cents: $0.cents, name: $0.title, key: $0.importKey) }, bank: result.all, difference: ours - bank)
@@ -492,6 +484,7 @@ final class BankRun {
     private func balance(_ account: Account, adding fresh: [ImportedBooking], _ model: AppModel) -> Int {
         let bookings = model.fetch(Booking.self).filter { $0.accountID == account.uid }
         var expected = bookings.filter { $0.recurringID != nil && $0.importKey.isEmpty }.map { (id: $0.uid, date: $0.date, cents: $0.cents) }
+        // From the opening balance of the last fetch: what was added or lost since then shows up here.
         var sum = bookings.filter { $0.date <= .now }.reduce(account.openingCents) { $0 + $1.cents }
         for item in fresh where item.date <= .now {
             // The real booking takes the place of the expected one, see `replaceExpected`.
@@ -524,6 +517,8 @@ final class BankRun {
             }
         }
         var places: [UUID] = []
+        // Some accounts tell only their balance.
+        for result in results where !result.isFetched { if let id = result.target, let bank = result.bank { model.setBankBalance(bank, of: id) } }
         for result in results where result.isFetched {
             var id = result.target
             if let known = id, !model.fetch(Account.self).contains(where: { $0.uid == known }) { continue }
@@ -535,18 +530,19 @@ final class BankRun {
             }
             guard let id else { continue }
             if let own = model.fetch(Account.self).first(where: { $0.uid == id }), own.iban.isEmpty { own.iban = result.account.iban }
-            if result.correction != 0 { model.fetch(Account.self).first { $0.uid == id }?.openingCents += result.correction }
             if mayRemove, result.target != nil {
                 for booking in model.fetch(Booking.self) where booking.accountID == id && result.removing.contains(booking.uid) { model.context.delete(booking) }
                 model.selection.subtract(result.removing)
-                if result.aligns { model.fetch(Account.self).first { $0.uid == id }?.openingCents += result.rest }
             }
             if !result.fresh.isEmpty { places.append(id) }
             model.add(result.fresh, to: id, checked: true)
             model.fillDetails(of: id, from: result.all)
             model.replacePending(of: id, with: result.pending)
+            if let bank = result.bank { model.setBankBalance(bank, of: id) }
             access.links[result.account.id] = .init(account: id, fetched: .now, name: originals[result.account.id])
         }
+        // The bank may have told accounts of older bookings now.
+        model.settleTransfers()
         model.save()
         BankSafe.access = access
         guard let first = places.first else { return }
@@ -812,7 +808,7 @@ struct BankSheet: View {
                 }
                 if let bank = result.bank {
                     LabeledContent("Kontostand der Bank") { Amount(cents: bank) }
-                    if result.differs { BalanceAligner(run: run, result: result, bank: bank) }
+                    if result.differs { BalanceNote(run: run, result: result, bank: bank) }
                 }
                 ForEach(result.notes, id: \.self) { Label($0, systemImage: "info.circle").foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true) }
             }
@@ -834,8 +830,8 @@ struct BankSheet: View {
         case .statements: Button("Fertig") { dismiss() }.mainButton()
         case .preview(let results):
             let count = results.map(\.fresh.count).reduce(0, +)
-            let changes = results.contains { $0.aligns && $0.rest != 0 || !$0.removing.isEmpty }
-            Button(count == 0 ? changes ? "Angleichen" : "Fertig" : "\(count) übernehmen") { run.take(results); dismiss() }.mainButton()
+            let changes = results.contains { !$0.removing.isEmpty }
+            Button(count == 0 ? changes ? "Übernehmen" : "Fertig" : "\(count) übernehmen") { run.take(results); dismiss() }.mainButton()
         default: EmptyView()
         }
     }

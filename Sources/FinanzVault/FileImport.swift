@@ -33,6 +33,11 @@ struct ImportPlan: Identifiable {
     var bookings: [ImportedBooking] {
         flipped ? source.result.bookings.map { var b = $0; b.cents = -b.cents; return b } : source.result.bookings
     }
+    /// The balance in the file. With the signs turned nobody knows what it means, and a new account may have been given another one.
+    var closing: DayBalance? {
+        guard !flipped, let closing = source.closing else { return nil }
+        return target != .new || Money.parse(balance) == closing.cents ? closing : nil
+    }
     var isValid: Bool {
         target != .new || !name.trimmingCharacters(in: .whitespaces).isEmpty && (balance.isEmpty || Money.parse(balance) != nil)
     }
@@ -180,10 +185,12 @@ extension AppModel {
         try Store.keepCopy("Vor Import")
         var touched: [UUID] = []
         for (index, plan) in plans.enumerated() {
-            let id: UUID
+            let id: UUID, newest: Date?
             switch plan.target {
             case .skip: continue
-            case .existing(let known): id = known
+            case .existing(let known):
+                id = known
+                newest = fetch(Booking.self).filter { $0.accountID == known && $0.date <= .now && !$0.importKey.isEmpty }.map(\.date).max()
             case .new:
                 let sum = plan.fresh.reduce(0) { $0 + $1.cents }
                 let new = Account(name: plan.name.trimmingCharacters(in: .whitespaces), bank: "", kind: plan.kind,
@@ -192,12 +199,13 @@ extension AppModel {
                 // The sidebar sorts by this date.
                 new.createdAt = Date.now.addingTimeInterval(Double(index) / 1000)
                 context.insert(new)
-                id = new.uid
+                (id, newest) = (new.uid, nil)
             }
             let list = categories ? plan.fresh : plan.fresh.map { var b = $0; (b.category, b.isTransfer) = ("", false); return b }
             if !list.isEmpty || plan.target == .new || plan.filled > 0 { touched.append(id) }
             add(list, to: id, checked: true)
             fillDetails(of: id, from: plan.bookings)
+            if let closing = plan.closing { setBankBalance(closing, of: id, newest: newest) }
         }
         try persist()
         return touched
@@ -296,6 +304,7 @@ private struct ImportAccountSection: View {
                     Toggle("Vorzeichen umkehren", isOn: $plan.flipped).help("Für Kreditkarten, die Ausgaben als positive Beträge ausgeben")
                 }
                 LabeledContent("Neu", value: plan.fresh.count.formatted())
+                if plan.target != .new, let closing = plan.closing { LabeledContent("Kontostand am \(Day.text(closing.date))") { Amount(cents: closing.cents) } }
                 let same = r.bookings.count - plan.fresh.count
                 if same > 0 { LabeledContent("Schon vorhanden", value: same.formatted()) }
                 if plan.filled > 0 {

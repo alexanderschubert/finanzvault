@@ -134,6 +134,32 @@ public struct LoanTerms: Sendable {
     }
 }
 
+/// What was paid on a loan so far and what is left, counted from the same installments.
+public struct LoanProgress: Equatable, Sendable {
+    /// Paid installments, and what they add up to: `interest` and `principal` together.
+    public let count: Int, paid: Int, interest: Int, principal: Int
+    /// Extra repayments so far.
+    public let extra: Int
+    /// The debt without interest that is still to come.
+    public let debt: Int
+    /// All payments that are still to come, with interest and fees.
+    public let toPay: Int
+    /// Principal and extra repayments.
+    public var repaid: Int { principal + extra }
+
+    public init(_ terms: LoanTerms, _ schedule: [Installment], now: Date = .now, isPaid: (Installment) -> Bool) {
+        let done = schedule.filter(isPaid), planned = schedule.reduce(0) { $0 + $1.extra }
+        // More than the loan needs is not repaid. A later one is only planned.
+        extra = min(planned, terms.extras.filter { $0.date <= now }.reduce(0) { $0 + $1.cents })
+        count = done.count
+        interest = done.reduce(0) { $0 + $1.interest }
+        principal = done.reduce(0) { $0 + $1.principal }
+        paid = interest + principal
+        debt = max(0, terms.principal - principal - extra)
+        toPay = schedule.reduce(0) { $0 + $1.amount } - paid + planned - extra
+    }
+}
+
 /// An expense and an equal income in two own accounts within a week.
 public struct TransferPair: Identifiable, Equatable, Sendable {
     public struct Side: Equatable, Sendable {

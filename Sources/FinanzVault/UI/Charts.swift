@@ -123,12 +123,14 @@ struct DebtChart: View {
     let points: [Point]
     @State private var hovered: Date?
 
-    static func points(_ schedules: [(terms: LoanTerms, plan: [Installment])], now: Date = .now) -> [Point] {
+    /// `left` is the debt of today. Where it is not what the plan says, the whole course moves with it.
+    static func points(_ schedules: [(terms: LoanTerms, plan: [Installment], left: Int)], now: Date = .now) -> [Point] {
         guard let last = schedules.compactMap({ $0.plan.last?.date }).max(), last > now else { return [] }
+        let moved = schedules.map { $0.left - $0.terms.remaining(on: now, in: $0.plan) }
         var result: [Point] = [], date = now
         while result.count < 600 {
             let day = min(date, last)
-            result.append(.init(date: day, cents: schedules.reduce(0) { $0 + $1.terms.remaining(on: day, in: $1.plan) }))
+            result.append(.init(date: day, cents: zip(schedules, moved).reduce(0) { $0 + max(0, $1.0.terms.remaining(on: day, in: $1.0.plan) + $1.1) }))
             if day == last { break }
             date = Day.calendar.date(byAdding: .month, value: 1, to: date)!
         }

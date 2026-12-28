@@ -3,15 +3,46 @@ import FinanzVaultKit
 import SwiftData
 import SwiftUI
 
+/// When a card bills, and everything that says so.
+struct CardPlan {
+    let terms: CardTerms?, entries: [CardTerms.Entry]
+    /// Read from the bookings, because nobody entered the day.
+    let isDetected: Bool
+}
+
 extension Account {
-    var terms: CardTerms? { kind == AccountKind.card.rawValue ? CardTerms(billingDay: billingDay, dueDay: dueDay) : nil }
+    @MainActor func plan(_ ledger: Ledger) -> CardPlan {
+        if let known = ledger.cards[uid] { return known }
+        let place = place, own = ledger.list(of: uid)
+        var entries = own.map { item in
+            let isMarked = item.entry.category.map(ledger.transfers.contains) ?? false
+            return CardTerms.Entry(id: item.id, date: item.entry.date, cents: item.entry.cents,
+                                   isTransfer: isMarked || item.entry.cents > 0 && OwnTransfers.isCardPayment("\(item.booking.payee) \(item.booking.purpose) \(item.booking.bankKind)"))
+        }
+        // Some cards do not show that the bill was paid. Then the debit on the giro account says it.
+        if !entries.contains(where: { $0.isTransfer && $0.cents > 0 }), !own.isEmpty {
+            let since = Day.calendar.date(byAdding: .month, value: -14, to: .now)!
+            for (booking, entry) in zip(ledger.bookings, ledger.all) {
+                if entry.date < since { break }
+                guard entry.cents < 0, booking.accountID != uid else { continue }
+                let text = "\(booking.payee) \(booking.purpose)"
+                guard OwnTransfers.names(place, text) || payFrom == booking.accountID && text.lowercased().contains(/kreditkarte|kartenabrechnung/) else { continue }
+                entries.append(.init(id: booking.uid, date: entry.date, cents: -entry.cents, isTransfer: true, isDebit: true))
+            }
+        }
+        let typed = kind == AccountKind.card.rawValue ? CardTerms(billingDay: billingDay, dueDay: dueDay) : nil
+        let found = kind == AccountKind.card.rawValue && (typed == nil || dueDay == 0) ? CardTerms.detect(entries) : nil
+        // What the person entered counts. Only what is missing comes from the bookings.
+        let terms = typed.map { dueDay == 0 ? CardTerms(billingDay: billingDay, dueDay: found?.dueDay ?? 0) ?? $0 : $0 } ?? found.map { dueDay == 0 ? $0 : CardTerms(billingDay: $0.billingDay, dueDay: dueDay) ?? $0 }
+        let plan = CardPlan(terms: terms, entries: entries, isDetected: typed == nil && found != nil)
+        ledger.cards[uid] = plan
+        return plan
+    }
 
     /// The running bill and the ones before it, newest first.
     @MainActor func statements(_ ledger: Ledger, count: Int) -> [CardTerms.Statement] {
-        guard let terms else { return [] }
-        return terms.statements(ledger.list(of: uid).map {
-            .init(id: $0.id, date: $0.entry.date, cents: $0.entry.cents, isTransfer: $0.entry.category.map(ledger.transfers.contains) ?? false)
-        }, count: count)
+        let plan = plan(ledger)
+        return plan.terms?.statements(plan.entries, count: count) ?? []
     }
 }
 
@@ -78,7 +109,7 @@ struct CardsPage: View {
 
     private func card(_ account: Account, _ ledger: Ledger) -> some View {
         let balance = ledger.balance(of: account), used = max(0, -balance)
-        let statements = account.statements(ledger, count: 6)
+        let plan = account.plan(ledger), statements = account.statements(ledger, count: 6)
         return Card(title: "", name: account.uid.uuidString, area: "cards") {
             Flex(vertical: .top, spacing: Space.xl, lines: Space.lg) {
                 Button { model.place = .account(account.uid) } label: { BankCard(account: account, cents: balance) }
@@ -103,13 +134,21 @@ struct CardsPage: View {
                         Button("Bearbeiten …", systemImage: "pencil") { model.sheet = .account(account.uid) }
                             .modifier(IconWhenNarrow())
                     }
+                    VStack(alignment: .leading, spacing: 0) {
+                        Text(balance > 0 ? "Guthaben" : "Aktuell offen").foregroundStyle(.secondary)
+                        Amount(cents: balance).font(.display(20))
+                        Text(account.bankText ?? "Aus deinen Umsätzen berechnet").font(.app(.callout)).foregroundStyle(.secondary)
+                    }
                     if let points = account.pointsText { Label(points, systemImage: "star.circle").foregroundStyle(.secondary) }
                     if statements.isEmpty {
-                        Text("Trage Limit, Abrechnungstag und Abbuchungstag ein, dann siehst du hier deine Abrechnungen.").foregroundStyle(.secondary)
+                        Text("Noch keine Abrechnung erkannt. Dafür braucht FinanzVault die Umsätze eines ganzen Monats und die Zahlung dazu. Den Abrechnungstag kannst du unter „Bearbeiten“ auch selbst eintragen.").foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     } else {
                         Divider()
                         line("Laufende Abrechnung", statements[0], account)
                         line("Letzte Abrechnung", statements[1], account)
+                        if plan.isDetected, let day = plan.terms?.billingDay {
+                            Label("Abrechnungstag \(day). aus deinen Umsätzen erkannt", systemImage: "sparkle.magnifyingglass").font(.app(.callout)).foregroundStyle(.secondary)
+                        }
                     }
                 }
             }
@@ -136,7 +175,7 @@ struct CardsPage: View {
     }
 
     private func status(_ statement: CardTerms.Statement, _ account: Account) -> String {
-        if let day = statement.paidOn { return "bezahlt am \(short(day))" }
+        if let day = statement.paidOn { return statement.paid == statement.cents ? "bezahlt am \(short(day))" : "\(Money.format(statement.paid)) bezahlt am \(short(day))" }
         if statement.isClosed, statement.cents <= 0 { return "nichts zu zahlen" }
         guard let due = statement.period.due else { return statement.isClosed ? "noch keine Zahlung gefunden" : "bisher" }
         if statement.isClosed, due < Day.calendar.startOfDay(for: .now) { return "war fällig am \(short(due)), keine Zahlung gefunden" }

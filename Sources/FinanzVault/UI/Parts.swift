@@ -205,7 +205,21 @@ final class Ledger {
 
     private(set) lazy var looseCount = all.count { $0.category == nil }
 
-    func balance(of account: Account) -> Int { account.openingCents + (sums[account.uid] ?? 0) }
+    func balance(of account: Account) -> Int { opening(of: account) + (sums[account.uid] ?? 0) }
+
+    private var totals: [UUID: (day: Date, cents: Int)] = [:]
+    /// All bookings of an account up to this day, the day included.
+    func total(of account: UUID, until date: Date) -> Int {
+        let day = Day.calendar.startOfDay(for: date)
+        if let known = totals[account], known.day == day { return known.cents }
+        let end = Day.calendar.date(byAdding: .day, value: 1, to: day)!
+        let cents = (places[account] ?? []).reduce(0) { all[$1].date < end ? $0 + all[$1].cents : $0 }
+        totals[account] = (day, cents)
+        return cents
+    }
+
+    /// What each card billed, worked out once.
+    var cards: [UUID: CardPlan] = [:]
 
     /// What each category spent this month. Main categories include their own subcategories.
     private(set) lazy var spentThisMonth: [UUID?: Int] = spentInMonth(flow).merging(mainSpentThisMonth) { _, main in main }

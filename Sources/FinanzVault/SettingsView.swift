@@ -132,7 +132,7 @@ struct ClearSheet: View {
         let ledger = model.ledger
         let count = chosen.reduce(0) { $0 + ledger.list(of: $1).count }
         FormSheet(title: "Umsätze löschen", confirm: count == 0 && !chosen.isEmpty ? "Auf 0 setzen" : count == 1 ? "1 Umsatz löschen" : "\(count.formatted(.number.locale(german))) Umsätze löschen",
-                  valid: count > 0 || resetsBalance && accounts.contains { chosen.contains($0.uid) && $0.openingCents != 0 }, action: {
+                  valid: count > 0 || resetsBalance && accounts.contains { chosen.contains($0.uid) && ($0.openingCents != 0 || $0.bankDay != nil) }, action: {
             do { try model.deleteBookings(of: chosen, resetsBalance: resetsBalance) } catch { model.message = "Nichts gelöscht: \(error.localizedDescription)" }
         }) {
             Section {
@@ -143,18 +143,18 @@ struct ClearSheet: View {
                             AccountIcon(account: account)
                             VStack(alignment: .leading, spacing: 0) {
                                 Text(account.name).lineLimit(1)
-                                Text(own == 0 ? account.openingCents == 0 ? "Keine Umsätze" : "Keine Umsätze, Anfangssaldo \(Money.format(account.openingCents))" : own == 1 ? "1 Umsatz" : "\(own.formatted(.number.locale(german))) Umsätze").font(.app(.callout)).foregroundStyle(.secondary)
+                                Text(own == 0 ? account.openingCents == 0 && account.bankDay == nil ? "Keine Umsätze" : "Keine Umsätze, Kontostand \(Money.format(ledger.balance(of: account)))" : own == 1 ? "1 Umsatz" : "\(own.formatted(.number.locale(german))) Umsätze").font(.app(.callout)).foregroundStyle(.secondary)
                             }
                         }
                     }
-                    .disabled(own == 0 && account.openingCents == 0)
+                    .disabled(own == 0 && account.openingCents == 0 && account.bankDay == nil)
                 }
             }
             Section {
-                Toggle("Anfangssaldo auf 0 € setzen", isOn: $resetsBalance)
+                Toggle("Kontostand auf 0 € setzen", isOn: $resetsBalance)
             } footer: {
                 VStack(alignment: .leading, spacing: Space.sm) {
-                    Text("Konten, Kategorien, Regeln, Plan, wiederkehrende Buchungen und Kontoauszüge bleiben. " + (resetsBalance ? "Der Kontostand ist danach 0 €, bis du neue Umsätze holst." : "Der Kontostand zeigt danach nur noch den Anfangssaldo."))
+                    Text("Konten, Kategorien, Regeln, Plan, wiederkehrende Buchungen und Kontoauszüge bleiben. " + (resetsBalance ? "Der Kontostand ist danach 0 €, bis du neue Umsätze holst." : "Der Kontostand bleibt der letzte der Bank. Ohne einen Stand der Bank zeigt er den Anfangssaldo."))
                     #if os(macOS)
                     Text("Vorher legt FinanzVault eine verschlüsselte Kopie neben deine Daten. Mit dem Abgleich verschwinden die Umsätze auch auf deinen anderen Geräten.")
                     #else

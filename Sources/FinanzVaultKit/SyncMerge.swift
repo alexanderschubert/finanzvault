@@ -60,6 +60,15 @@ public enum SyncMerge {
             bookings[keepOurs ? other : id] = nil
         }
 
+        // The balance of the bank and its day belong together: the later one counts.
+        for (id, l) in records(left, "accounts") {
+            guard let r = records(right, "accounts")[id], let a = l["bankDay"] as? Double, let b = r["bankDay"] as? Double, a != b, accounts[id] != nil else { continue }
+            let before = records(old, "accounts")[id]?["bankDay"] as? Double
+            guard before != a, before != b else { continue }
+            let newer = a > b ? l : r
+            for key in ["bankDay", "bankCents", "openingCents"] { accounts[id]![key] = newer[key] }
+        }
+
         // No booking gets lost: its account comes back.
         for booking in bookings.values {
             guard let id = text(booking["accountID"]), accounts[id] == nil else { continue }

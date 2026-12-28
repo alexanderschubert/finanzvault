@@ -222,6 +222,30 @@ enum Snapshot {
                 try? await Task.sleep(for: .seconds(1))
                 capture(to: "\(dir)/account-month-light.png")
             }
+            if only?.contains("bill") == true, let card = model.fetch(Account.self).first(where: { $0.kind == "card" }) {
+                // No day entered: the bills come from the bookings, the balance from the bank.
+                for bill in card.statements(model.ledger, count: 6).dropFirst() where bill.cents > 0 {
+                    let paid = Day.calendar.date(byAdding: .day, value: 9, to: bill.period.end)!
+                    if paid <= .now { model.context.insert(Booking(ImportedBooking(date: paid, payee: "Zahlung erhalten. Besten Dank", purpose: "", cents: bill.cents), account: card.uid, category: model.transferCategory().uid)) }
+                }
+                (card.billingDay, card.dueDay) = (0, 0)
+                model.setBankBalance(-41_230, of: card.uid)
+                model.save()
+                for mode in ["light", "dark"] {
+                    NSApp.appearance = NSAppearance(named: mode == "light" ? .aqua : .darkAqua)
+                    model.sidebar = .cards
+                    try? await Task.sleep(for: .seconds(1))
+                    capture(to: "\(dir)/bill-\(mode).png")
+                }
+                model.place = .account(card.uid)
+                try? await Task.sleep(for: .seconds(1))
+                capture(to: "\(dir)/bill-account.png")
+                model.sheet = .account(card.uid)
+                try? await Task.sleep(for: .seconds(1.2))
+                capture(to: "\(dir)/bill-sheet.png", window: NSApp.windows.compactMap(\.attachedSheet).first)
+                model.sheet = nil
+                try? await Task.sleep(for: .seconds(0.6))
+            }
             if only?.contains("loan") == true {
                 SeedData.payLoan(model)
                 for mode in ["light", "dark"] {
@@ -709,8 +733,6 @@ enum Snapshot {
             await shot("differs")
             run.change(first.id) { $0.removing = [$0.doubts[1].id] }
             await shot("open")
-            run.change(first.id) { ($0.removing, $0.aligns) = ([], true) }
-            await shot("aligned")
         }
         model.sheet = nil
         try? await Task.sleep(for: .seconds(0.8))
