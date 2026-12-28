@@ -1,5 +1,12 @@
 # Änderungen
 
+## 4.5 (28.12.2026)
+
+- Der Kontostand kommt immer von der Bank: Jeder Abruf übernimmt ihn, fehlende oder doppelte Umsätze verschieben ihn nicht mehr
+- Auch bei American Express übernimmt „Alles holen“ den Kontostand, wenn die Seite ihn zeigt. Sonst lässt er sich beim Konto eintragen
+- Eindeutige Umbuchungen zwischen eigenen Konten und bezahlte Kartenabrechnungen werden von selbst erkannt
+- Kreditkarten zeigen den Stand der Bank und erkennen Abrechnungstag, Abbuchungstag und bezahlte Abrechnungen aus den Umsätzen
+
 ## 4.4 (27.12.2026)
 
 - Die Mac-App sucht auf Wunsch täglich nach neuen Versionen und installiert sie selbst

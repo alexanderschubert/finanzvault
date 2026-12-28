@@ -31,3 +31,35 @@ public enum PaybackPoints {
         return nil
     }
 }
+
+/// What is owed on a card right now, as the page of the card company says it.
+public enum PageBalance {
+    /// `texts` are pieces of the page that name a balance. The result is the balance of the account:
+    /// negative for what is owed. Nil when the page does not say it clearly.
+    public static func read(_ texts: [String]) -> Int? {
+        let amount = "([+\\-−–]?\\s?(?:€|EUR)?\\s?[+\\-−–]?\\s?\\d{1,3}(?:[. ]?\\d{3})*,\\d{2}\\s?-?)(?!\\d)"
+        // The best name first. A bill, a limit, or what is left to spend is not the balance of today.
+        let names = ["(?:gesamtsaldo|gesamter saldo|aktueller (?:gesamt)?saldo|aktueller kontostand|aktueller gesamtbetrag|(?:current|total) balance)",
+                     "(?:kontostand|offener (?:saldo|betrag|gesamtbetrag)|ausstehender (?:saldo|betrag)|outstanding balance)"]
+        let other = /abrechnung|letzt|vorig|vorherig|verfügbar|limit|rahmen|fällig|mindest|punkte|statement|previous|available|\d/
+        for name in names {
+            guard let regex = try? Regex("(.{0,20})\\b\(name)\\b([^€]{0,40}?)\(amount)").ignoresCase() else { continue }
+            var found: Set<Int> = []
+            for text in texts.map(BankStatement.squeeze) {
+                for match in text.matches(of: regex) {
+                    let parts = match.output.dropFirst().map { String($0.substring ?? "") }
+                    guard parts.count == 3, parts[0].lowercased().firstMatch(of: /(letzter?|voriger?|vorheriger?|neuer?|last|previous)\s*$/) == nil, parts[1].lowercased().firstMatch(of: other) == nil else { continue }
+                    let raw = parts[2], digits = raw.filter(\.isNumber)
+                    guard let cents = Int(digits), cents < 100_000_000 else { continue }
+                    // The page shows what is owed without a sign. A minus or "Guthaben" means the card owes the person.
+                    let isCredit = raw.contains(where: { "-−–".contains($0) }) || parts[1].lowercased().contains("guthaben")
+                    found.insert(isCredit ? cents : -cents)
+                }
+            }
+            // Two different amounts under one name: nobody knows which one counts.
+            if let one = found.first, found.count == 1 { return one }
+            if found.count > 1 { return nil }
+        }
+        return nil
+    }
+}

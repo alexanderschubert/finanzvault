@@ -14,6 +14,9 @@ final class Account {
     var bank: String = ""
     var kind: String = AccountKind.giro.rawValue
     var openingCents: Int = 0
+    /// What the bank said last, and when. Without a day the balance starts at `openingCents`.
+    var bankCents: Int = 0
+    var bankDay: Date?
     /// Which bank tile: "" finds it by name, "none" shows none, else a provider id.
     var provider: String = ""
     // Credit cards only. 0 means not set.
@@ -692,10 +695,16 @@ final class AppModel {
         }
         updateWidgetsSoon()
         // First take what other devices booked, so nothing is booked twice.
-        if SyncPlace.isOn { Task { await sync(); bookDue(); if phase == .unlocked, settleWallets() { save() } } } else {
+        if SyncPlace.isOn { Task { await sync(); bookDue(); if phase == .unlocked, settle() { save() } } } else {
             bookDue()
-            if settleWallets() { save() }
+            if settle() { save() }
         }
+    }
+
+    /// What follows from the bookings, after opening. True when something changed.
+    private func settle() -> Bool {
+        let wallets = settleWallets(), transfers = settleTransfers()
+        return wallets || transfers > 0
     }
 
     /// Takes the joined data of a sync. What is on screen stays.
@@ -921,6 +930,7 @@ final class AppModel {
                 context.insert(Booking(item, account: account, category: category))
             }
         }
+        settleTransfers()
         save()
         return fresh.count
     }
@@ -948,6 +958,11 @@ final class AppModel {
     }
 
     func setCategory(_ ids: Set<UUID>, _ category: UUID?, undo: UndoManager? = nil) {
+        // Taken out of the transfers by hand: then it must not come back by itself.
+        let transfers = Set(fetch(SpendCategory.self).filter(\.isTransfer).map(\.uid)), stays = category.map(transfers.contains) ?? false
+        for booking in fetch(Booking.self) where ids.contains(booking.uid) {
+            if stays { if booking.notTransfer { booking.notTransfer = false } } else if booking.categoryID.map(transfers.contains) == true { booking.notTransfer = true }
+        }
         setCategories(Dictionary(ids.map { ($0, category) }, uniquingKeysWith: { a, _ in a }), undo: undo)
     }
 
@@ -1101,7 +1116,7 @@ final class AppModel {
         try Store.keepCopy("Vor dem Löschen")
         let doomed = fetch(Booking.self).filter { accounts.contains($0.accountID) }
         doomed.forEach(context.delete)
-        if resetsBalance { for account in fetch(Account.self) where accounts.contains(account.uid) { account.openingCents = 0 } }
+        if resetsBalance { for account in fetch(Account.self) where accounts.contains(account.uid) { (account.openingCents, account.bankCents, account.bankDay) = (0, 0, nil) } }
         // Announced by the bank, they come back with the next fetch.
         for item in fetch(Pending.self) where accounts.contains(item.accountID) { context.delete(item) }
         selection = []

@@ -123,6 +123,7 @@ struct BookingsHeader: View {
         }
         if !isBalance { return "in diesem Monat" }
         let last = entries.filter { $0.date <= .now }.map(\.date).max()
+        if let text = account?.bankText, let day = account?.bankDay, last.map({ $0 <= day }) ?? true { return text }
         return last.map { "Letzter Umsatz \(Day.text($0))" } ?? "Noch keine Umsätze"
     }
 

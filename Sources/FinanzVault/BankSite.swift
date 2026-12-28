@@ -43,6 +43,8 @@ final class BankBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloa
     @ObservationIgnored var summary = ""
     /// PAYBACK points seen while this window was open.
     @ObservationIgnored var lastPoints: Int?
+    /// The balance of the card, seen in the same run.
+    @ObservationIgnored var lastBalance: Int?
     /// Files with bookings, one window after the other.
     var imports: [ImportDraft] = []
     /// What came in, for the bar below.
@@ -486,6 +488,7 @@ struct BankSiteSheet: View {
     @ViewBuilder private func single(_ browser: BankBrowser) -> some View {
         Button("Umsätze dieser Seite laden") { Task { await browser.scan(.bookings) } }.help("Auf der offenen Seite die Umsätze als CSV oder Excel laden und importieren")
         Button("Umsätze von der Seite ablesen") { browser.readList() }.help("Für Seiten ohne CSV: liest Datum, Name und Betrag aus der Liste. Du prüfst sie vor dem Import")
+        if browser.balanceAccount != nil { Button("Kontostand ablesen") { Task { await browser.readBalance(tells: true) } }.help("Übernimmt den Kontostand der Karte, wenn er auf der offenen Seite steht") }
         if browser.pointsAccount != nil { Button("PAYBACK-Punkte ablesen") { Task { await browser.readPoints(tells: true) } }.help("Liest den Punktestand, wenn er auf der offenen Seite steht") }
         Button("Auszüge dieser Seite laden …") { Task { await browser.scan() } }.help("Auszüge auf der offenen Seite suchen und nacheinander laden")
     }

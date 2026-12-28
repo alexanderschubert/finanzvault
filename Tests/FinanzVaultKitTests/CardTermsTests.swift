@@ -45,4 +45,35 @@ struct CardTermsTests {
         #expect(list[1].isSettled && list[1].cents == 0)
         #expect(CardTerms.next(card.statements([], count: 2, now: d("23.12.2026"))) == nil)
     }
+
+    /// Closed on the 6th, paid on the 20th, as many cards do.
+    private var year: [CardTerms.Entry] {
+        [e("02.09.2026", -1_000), e("06.09.2026", -2_000), e("07.09.2026", -300), e("20.09.2026", 3_000, transfer: true), e("28.09.2026", -4_000), e("06.10.2026", -50),
+         e("07.10.2026", -700), e("20.10.2026", 4_350, transfer: true), e("01.11.2026", -80), e("08.11.2026", -900), e("20.11.2026", 780, transfer: true), e("03.12.2026", -60)]
+    }
+
+    @Test func theBookingsTellTheDay() throws {
+        let year = year
+        let card = try #require(CardTerms.detect(year, now: d("10.12.2026")))
+        #expect(card.billingDay == 6 && card.dueDay == 20)
+        let list = card.statements(year, count: 4, now: d("10.12.2026"))
+        #expect(list.map(\.cents) == [0, 960, 780, 4_350] && list.map(\.isSettled) == [false, false, true, true])
+        #expect(list[2].payment == year[10].id && CardTerms.next(list, now: d("10.12.2026"))?.period.due == d("20.12.2026"))
+        #expect(CardTerms.detect([e("01.11.2026", -80), e("20.11.2026", 80, transfer: true)], now: d("10.12.2026")) == nil)
+        #expect(CardTerms.detect(year.filter { !$0.isTransfer }, now: d("10.12.2026")) == nil)
+    }
+
+    @Test func aBillThatClosedOnAnotherDay() throws {
+        let card = try #require(CardTerms(billingDay: 20, dueDay: 5))
+        // In November the bill closed on the 18th: what came on the 19th is on the next one.
+        let entries = [e("10.11.2026", -5_000), e("19.11.2026", -700), e("05.12.2026", 5_000, transfer: true), e("10.12.2026", -300)]
+        let list = card.statements(entries, count: 3, now: d("23.12.2026"))
+        #expect(list.map(\.cents) == [0, 1_000, 5_000] && list[2].paidOn == d("05.12.2026") && list[1].period.start == d("19.11.2026"))
+    }
+
+    @Test func anotherAmountWasPaid() throws {
+        let card = try #require(CardTerms(billingDay: 20, dueDay: 5))
+        let list = card.statements([e("10.11.2026", -5_000), e("05.12.2026", 2_000, transfer: true)], count: 2, now: d("10.12.2026"))
+        #expect(list[1].cents == 5_000 && list[1].paid == 2_000 && list[1].paidOn == d("05.12.2026") && !list[1].isSettled)
+    }
 }

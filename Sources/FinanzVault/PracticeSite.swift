@@ -68,7 +68,7 @@ final class PracticeSite {
     <div><div><b>Abrechnungen bis</b></div><div><span>06 Dez. 2026</span><a role="button" tabindex="0" onclick="load('11')"><svg width="14" height="14"></svg><span>Herunterladen</span></a></div>
     <div><span>06 Nov. 2026</span><a role="button" tabindex="0" onclick="setTimeout(()=>ask(0,'Dateiformat',['CSV','PDF'],k=>k==='PDF'?load('12'):wrong(k)),1500)"><svg width="14" height="14"></svg><span>Herunterladen</span></a></div></div>
     """ : "")
-    \(statements ? "<p><a href='/vergangen'>Vergangene Abrechnungen</a></p><div><span>PAYBACK Punkte</span> <b>12.345</b></div><p>Sammeln Sie 1 PAYBACK Punkt pro 2 €</p>" : "")
+    \(statements ? "<p><a href='/vergangen'>Vergangene Abrechnungen</a></p><div><span>Saldo der letzten Abrechnung</span> <b>300,00 €</b></div><div><span>Gesamtsaldo</span> <b>412,30 €</b></div><div><span>PAYBACK Punkte</span> <b>12.345</b></div><p>Sammeln Sie 1 PAYBACK Punkt pro 2 €</p>" : "")
     \(older ? """
     <h2>Vergangene Abrechnungen</h2><div><div><span>06 Nov. 2026</span><a role="button" tabindex="0" onclick="wrong('doppelt')"><span>Herunterladen</span></a></div>
     <div><span>06 Okt. 2026</span><a role="button" tabindex="0" onclick="load('13')"><span>Herunterladen</span></a></div><p id="m"></p></div>

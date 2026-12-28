@@ -86,6 +86,11 @@ private struct AccountSheet: View {
     /// The person chose the kind, so the name no longer does.
     @State private var hasChosen = false
     @State private var opening = "0,00"
+    /// The balance comes from the bank, not from an opening balance.
+    @State private var isFromBank = false
+    @State private var balance = ""
+    /// Read from the bookings, shown while nothing is entered.
+    @State private var found: CardTerms?
     @State private var provider = ""
     @State private var iban = ""
     @State private var group = ""
@@ -103,7 +108,7 @@ private struct AccountSheet: View {
 
     var body: some View {
         FormSheet(title: id == nil ? "Neues Konto" : "Konto bearbeiten", confirm: id == nil ? "Anlegen" : "Sichern",
-                  valid: !name.trimmingCharacters(in: .whitespaces).isEmpty && Money.parse(opening) != nil && (kind != .payback || (pointCount ?? -1) >= 0)
+                  valid: !name.trimmingCharacters(in: .whitespaces).isEmpty && (asksBank ? Money.parse(balance) : Money.parse(opening)) != nil && (kind != .payback || (pointCount ?? -1) >= 0)
                     && (kind != .card || limit.isEmpty || (Money.parse(limit) ?? -1) >= 0), action: save) {
             Field("Name", text: $name, prompt: Text(original ?? "z. B. Alltag"))
             if let original, original != name.trimmingCharacters(in: .whitespaces) {
@@ -132,8 +137,8 @@ private struct AccountSheet: View {
             if kind == .card {
                 Section("Karte") {
                     Field("Limit in €", text: $limit, prompt: Text("Optional"))
-                    dayPicker("Abrechnungstag", $billingDay)
-                    dayPicker("Abbuchungstag", $dueDay)
+                    dayPicker("Abrechnungstag", $billingDay, found?.billingDay)
+                    dayPicker("Abbuchungstag", $dueDay, found?.dueDay)
                     Picker("Abgebucht von", selection: $payFrom) {
                         Text("Nicht festgelegt").tag(UUID?.none)
                         Divider()
@@ -142,9 +147,12 @@ private struct AccountSheet: View {
                 }
             }
             if kind != .payback { Section {
-                Field("Anfangssaldo in €", text: $opening)
+                if canAskBank {
+                    Picker("Kontostand", selection: $isFromBank) { Text("Von der Bank").tag(true); Text("Aus den Umsätzen").tag(false) }
+                }
+                if asksBank { Field("Kontostand der Bank in €", text: $balance, prompt: Text(kind == .card ? "Offenes mit Minus" : "0,00")) } else { Field("Anfangssaldo in €", text: $opening) }
             } footer: {
-                Text(kind == .wallet ? "Dein Guthaben vor dem ältesten Umsatz, meist 0. Was das Guthaben nicht deckt, gleicht FinanzVault als Umbuchung von Girokonto oder Karte aus." : "Der Kontostand vor dem ältesten Umsatz, den du importierst.").foregroundStyle(.secondary)
+                Text(asksBank ? "Jeder Abruf trägt hier den Stand der Bank ein. Du kannst ihn auch selbst eintragen, zum Beispiel wenn die Seite ihn nicht zeigt." + (kind == .card ? " Was du der Karte schuldest, steht mit Minus." : "") : kind == .wallet ? "Dein Guthaben vor dem ältesten Umsatz, meist 0. Was das Guthaben nicht deckt, gleicht FinanzVault als Umbuchung von Girokonto oder Karte aus." : "Der Kontostand vor dem ältesten Umsatz, den du importierst.").foregroundStyle(.secondary)
             } }
         }
         .onChange(of: name + "\n" + bank) { if id == nil, !hasChosen { kind = name.lowercased().contains("payback") ? .payback : AppModel.isWallet(name, bank) ? .wallet : .giro } }
@@ -154,7 +162,9 @@ private struct AccountSheet: View {
             original = model.originalName(of: account)
             bank = account.bank
             kind = AccountKind(rawValue: account.kind) ?? .giro
-            opening = Money.plain(account.openingCents)
+            opening = Money.plain(model.ledger.opening(of: account))
+            (isFromBank, balance) = (account.bankDay != nil, account.bankDay == nil ? "" : Money.plain(account.bankCents))
+            if kind == .card { found = account.plan(model.ledger).terms }
             provider = account.provider
             iban = IBAN.format(account.iban)
             group = account.group
@@ -164,9 +174,12 @@ private struct AccountSheet: View {
         }
     }
 
-    private func dayPicker(_ title: String, _ day: Binding<Int>) -> some View {
+    private var canAskBank: Bool { kind != .cash && kind != .payback && kind != .wallet && !AppModel.isWallet(name, bank) }
+    private var asksBank: Bool { canAskBank && isFromBank }
+
+    private func dayPicker(_ title: String, _ day: Binding<Int>, _ found: Int?) -> some View {
         Picker(title, selection: day) {
-            Text("Nicht festgelegt").tag(0)
+            Text(found.map { $0 > 0 ? "Automatisch (\($0).)" : "Automatisch" } ?? "Automatisch").tag(0)
             Divider()
             ForEach(1...31, id: \.self) { Text("\($0).").tag($0) }
         }
@@ -188,19 +201,26 @@ private struct AccountSheet: View {
             account.name = name
             account.bank = bank
             account.kind = kind.rawValue
-            account.openingCents = cents
+            if !asksBank { account.openingCents = cents }
             account.provider = provider
             account.iban = IBAN.clean(iban)
             setCard(account)
+            setBalance(account)
         } else {
             let account = Account(name: name, bank: bank, kind: kind, openingCents: cents)
             account.provider = provider
             account.iban = IBAN.clean(iban)
             setCard(account)
             model.context.insert(account)
+            setBalance(account)
             model.place = .account(account.uid)
         }
         model.save()
+    }
+
+    private func setBalance(_ account: Account) {
+        guard asksBank, let cents = Money.parse(balance) else { (account.bankCents, account.bankDay) = (0, nil); return }
+        if account.bankDay == nil || account.bankCents != cents { model.setBankBalance(cents, of: account.uid) }
     }
 }
 

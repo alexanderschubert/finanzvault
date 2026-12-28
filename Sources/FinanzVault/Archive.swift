@@ -29,6 +29,8 @@ nonisolated struct Archive: Codable, Sendable {
         var limitCents: Int?, billingDay: Int?, dueDay: Int?, payFrom: UUID?, iban: String?, group: String?
         /// An older version leaves them out. The next look at the page brings them back.
         var points: Int?, pointsDay: Date?
+        /// The same: `openingCents` keeps the balance until the next fetch.
+        var bankCents: Int?, bankDay: Date?
     }
     struct BookingRecord: Codable {
         var uid: UUID, date: Date, payee: String, purpose: String, cents: Int, note: String, isDone: Bool
@@ -108,7 +110,8 @@ extension Archive {
     init(from context: ModelContext) throws {
         accounts = try context.fetch(FetchDescriptor<Account>()).map {
             .init(uid: $0.uid, name: $0.name, bank: $0.bank, kind: $0.kind, openingCents: $0.openingCents, createdAt: $0.createdAt, provider: $0.provider,
-                  limitCents: $0.limitCents, billingDay: $0.billingDay, dueDay: $0.dueDay, payFrom: $0.payFrom, iban: $0.iban, group: $0.group, points: $0.points, pointsDay: $0.pointsDay)
+                  limitCents: $0.limitCents, billingDay: $0.billingDay, dueDay: $0.dueDay, payFrom: $0.payFrom, iban: $0.iban, group: $0.group, points: $0.points, pointsDay: $0.pointsDay,
+                  bankCents: $0.bankDay == nil ? nil : $0.bankCents, bankDay: $0.bankDay)
         }
         bookings = try context.fetch(FetchDescriptor<Booking>()).map(BookingRecord.init)
         categories = try context.fetch(FetchDescriptor<SpendCategory>()).map {
@@ -143,6 +146,7 @@ extension Archive {
             (a.limitCents, a.billingDay, a.dueDay, a.payFrom) = (r.limitCents ?? 0, r.billingDay ?? 0, r.dueDay ?? 0, r.payFrom)
             (a.iban, a.group) = (r.iban ?? "", r.group ?? "")
             (a.points, a.pointsDay) = (r.points, r.pointsDay)
+            if let day = r.bankDay, let cents = r.bankCents { (a.bankCents, a.bankDay) = (cents, day) }
             context.insert(a)
         }
         bookings.forEach { context.insert(Booking($0)) }
