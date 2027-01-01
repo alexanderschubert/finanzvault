@@ -29,6 +29,12 @@ struct SyncMergeTests {
         #expect(get("bookings")["1"]?["isDone"] as? Bool == true)
     }
 
+    @Test func anOlderVersionDeletesNoLogos() throws {
+        let logo: R = ["uid": "L", "provider": "x"], with = ["accounts": [giro], "logos": [logo]], without = ["accounts": [giro]]
+        #expect(try merged(with, with, without)("logos").count == 1 && merged(with, without, with)("logos").count == 1)
+        #expect(try merged(with, with, ["accounts": [giro], "logos": []])("logos").isEmpty)
+    }
+
     @Test func mineWinsOnTheSameField() throws {
         let get = try merged(["accounts": [giro]], ["accounts": [["uid": "A", "name": "Meins"]]], ["accounts": [["uid": "A", "name": "Anders"]]])
         #expect(get("accounts")["A"]?["name"] as? String == "Meins")

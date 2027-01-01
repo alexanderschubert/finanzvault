@@ -72,7 +72,7 @@ public struct PayeeGroup: Identifiable, Sendable {
             let suggestion = best.flatMap { $0.value * 2 > votes.values.reduce(0, +) ? $0.key : nil }
             let shop = shop(first)
             let name = shop ?? (first.payee.isEmpty ? first.purpose : first.payee)
-            return PayeeGroup(id: key, name: key.isEmpty ? "Ohne Namen" : shop.map { "\($0) (PayPal)" } ?? name, items: open.map(\.id),
+            return PayeeGroup(id: key, name: key.isEmpty ? loc("Ohne Namen") : shop.map { "\($0) (PayPal)" } ?? name, items: open.map(\.id),
                               // "PayPal" alone would catch every shop.
                               keyword: key.isEmpty || key == "paypal" ? nil : keyword(name, open), suggestion: suggestion)
         }

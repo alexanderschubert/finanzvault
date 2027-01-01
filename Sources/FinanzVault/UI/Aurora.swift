@@ -112,24 +112,38 @@ struct Ring<Label: View>: View {
 
 extension Account {
     /// "" finds the bank by name, "none" shows none, anything else is a provider id.
+    /// What the sidebar sorts by.
+    var sidebarBank: String { bank.isEmpty ? isPoints ? "" : bankProvider?.name ?? "" : bank }
     var bankProvider: Provider? {
-        switch provider {
+        if isPoints { Provider.payback } else { switch provider {
         case "": Provider.find(in: bank, name)
         case "none": nil
         default: Provider.with(id: provider)
-        }
+        } }
     }
 }
 
-/// Two letters on a color, in the same shape for every bank. Not a logo: the
-/// app must not ship pictures that belong to other companies.
+/// The picture the person chose (BankLogos.swift), else the logo of the app (ProviderLogo.swift),
+/// else two letters on a color. All in the same shape.
 struct BankTile: View {
     let provider: Provider
     var size: CGFloat = 20
 
     var body: some View {
+        if let picture = LogoBook.shared.pictures[provider.id] { own(picture) } else if ProviderLogo.name(for: provider) != nil { ProviderLogo(provider: provider, size: size) } else { letters }
+    }
+
+    /// The picture the person chose.
+    private func own(_ picture: CGImage) -> some View {
+        let shape = RoundedRectangle(cornerRadius: size * 0.28, style: .continuous)
+        return Image(decorative: picture, scale: 1).resizable().interpolation(.high).frame(width: size, height: size).clipShape(shape)
+            .overlay { shape.strokeBorder(.gray.opacity(0.3), lineWidth: 0.5) }
+            .accessibilityHidden(true)
+    }
+
+    private var letters: some View {
         let shape = RoundedRectangle(cornerRadius: size * 0.28, style: .continuous), color = Color(hex: provider.color)
-        Text(provider.short)
+        return Text(provider.short)
             .font(.system(size: size * 0.48, weight: .bold, design: .rounded))
             .foregroundStyle(BankCard.ink(on: provider.color))
             .lineLimit(1).fixedSize()
@@ -189,7 +203,7 @@ struct AccountTile: View {
         } else {
             VStack(alignment: .leading, spacing: 0) {
                 HStack(spacing: Space.sm) {
-                    if let provider = account.bankProvider { BankTile(provider: provider, size: 24) } else { Image(systemName: account.symbol).foregroundStyle(Palette.accentText) }
+                    if let provider = account.bankProvider { BankTile(provider: provider, size: 32) } else { Image(systemName: account.symbol).foregroundStyle(Palette.accentText) }
                     Text((AccountKind(rawValue: account.kind) ?? .giro).title).font(.app(.callout)).foregroundStyle(.secondary).lineLimit(1)
                 }
                 Spacer(minLength: Space.sm)
@@ -219,7 +233,7 @@ struct BankCard: View {
         let bright = Self.isBright(base), ink = Self.ink(on: base)
         VStack(alignment: .leading, spacing: 0) {
             HStack(spacing: Space.sm) {
-                if let provider { BankTile(provider: provider, size: 24) } else { Image(systemName: account.symbol) }
+                if let provider { BankTile(provider: provider, size: 32) } else { Image(systemName: account.symbol) }
                 Text(provider?.name ?? (account.bank.isEmpty ? (AccountKind(rawValue: account.kind) ?? .giro).title : account.bank))
                     .font(.app(.callout).weight(.semibold)).lineLimit(1)
                 Spacer(minLength: 0)

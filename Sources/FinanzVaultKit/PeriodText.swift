@@ -6,7 +6,7 @@ extension BookingPeriod {
     public static func parse(_ text: String, now: Date = .now) -> BookingPeriod? {
         var text = text.lowercased().trimmingCharacters(in: .whitespaces)
         if let one = single(text, now) { return one }
-        for (word, isStart) in [("ab ", true), ("seit ", true), ("bis ", false)] where text.hasPrefix(word) {
+        for (word, isStart) in [("ab ", true), ("seit ", true), ("bis ", false), ("from ", true), ("since ", true), ("until ", false)] where text.hasPrefix(word) {
             guard let range = single(String(text.dropFirst(word.count)).trimmingCharacters(in: .whitespaces), now)?.range() else { return nil }
             return isStart ? .span(range.lowerBound, nil) : .span(nil, last(range))
         }

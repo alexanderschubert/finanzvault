@@ -1,6 +1,6 @@
+import FinanzVaultKit
 #if os(macOS)
 import AppKit
-import FinanzVaultKit
 import IOKit.pwr_mgt
 import SwiftUI
 
@@ -121,7 +121,7 @@ enum Snapshot {
                 let several = ImportDraft(name: "Umsätze.xlsx", file: ImportFile(app: "Finanzguru", accounts: [
                     .init(name: "Alltag", result: ImportResult(bookings: rows, pending: 2)),
                     .init(number: "DE02120300000000202051", name: "Tagesgeld", result: ImportResult(bookings: Array(rows.prefix(5))), closing: nil)]))
-                let sheets: [(String, ActiveSheet)] = [("account", .account(nil)), ("booking", .booking),
+                let sheets: [(String, ActiveSheet)] = [("add-account", .addAccount), ("account", .account(nil)), ("booking", .booking),
                     ("category", .category(model.fetch(SpendCategory.self).first { $0.name == "Supermarkt" }?.uid)), ("import", .importing(single)), ("import-several", .importing(several)), ("import-guide", .importGuide), ("post", .post(nil)), ("group", .group(model.fetch(SpendCategory.self).first { $0.name == "Lebensmittel" }?.uid)),
                     ("transfers", .transfers),
                     ("assign", .assign), ("recurring", .recurring(model.fetch(Recurring.self).first?.uid)), ("finanzview", .finanzView(FinanzViewDraft(name: "finanzview-backup.json", backup: try! FinanzViewBackup(Data(SeedData.finanzView.utf8)))))]
@@ -221,6 +221,120 @@ enum Snapshot {
                 NSApp.appearance = NSAppearance(named: .aqua)
                 try? await Task.sleep(for: .seconds(1))
                 capture(to: "\(dir)/account-month-light.png")
+            }
+            if only?.contains("payback") == true {
+                let club = Account(name: "PAYBACK", bank: "", kind: .payback, openingCents: 0)
+                (club.points, club.pointsDay) = (12_345, .now)
+                model.context.insert(club); model.save()
+                let practice = PracticePayback()
+                if let server = try? PracticeSite([:], answer: { practice.answer($0) }) {
+                    await server.start()
+                    BankSite.testPayback = server.url
+                    model.place = .account(club.uid)
+                    try? await Task.sleep(for: .seconds(1))
+                    capture(to: "\(dir)/payback-light.png")
+                    model.connectPayback()
+                    try? await Task.sleep(for: .seconds(2))
+                    capture(to: "\(dir)/payback-window.png", window: NSApp.windows.compactMap(\.attachedSheet).first)
+                    model.sheet = nil
+                    try? await Task.sleep(for: .seconds(0.7))
+                    let access = NSWindow(contentViewController: NSHostingController(rootView: PaybackLoginSheet().environment(model)))
+                    access.isReleasedWhenClosed = false
+                    access.makeKeyAndOrderFront(nil)
+                    try? await Task.sleep(for: .seconds(1))
+                    capture(to: "\(dir)/payback-login.png", window: access)
+                    // All ways at once: both, only PSD2, by hand, and the points.
+                    bankSettings()
+                    PaybackState.saved.isOn = true
+                    let refresh = NSWindow(contentViewController: NSHostingController(rootView: Form { RefreshSettings() }.formStyle(.grouped).frame(width: 540, height: 980).environment(model).font(.app(.body))))
+                    refresh.isReleasedWhenClosed = false
+                    refresh.makeKeyAndOrderFront(nil)
+                    try? await Task.sleep(for: .seconds(1))
+                    capture(to: "\(dir)/payback-settings.png", window: refresh)
+                    refresh.close()
+                    PaybackState.saved = PaybackState()
+                    access.close()
+                    SiteLogin(host: PaybackState.host, user: "erika@example.org", pin: "geheim").save()
+                    practice.state.withLock { $0.isInside = true }
+                    var state = PaybackState()
+                    state.isOn = true; PaybackState.saved = state
+                    NSApp.appearance = NSAppearance(named: .darkAqua)
+                    model.fetchPayback()
+                    for _ in 0..<200 where model.payback?.phase == .working { try? await Task.sleep(for: .seconds(0.05)) }
+                    try? await Task.sleep(for: .seconds(0.8))
+                    capture(to: "\(dir)/payback-done-dark.png")
+                    NSApp.appearance = NSAppearance(named: .aqua)
+                    try? await Task.sleep(for: .seconds(0.8))
+                    capture(to: "\(dir)/payback-done-light.png")
+                    server.stop()
+                }
+            }
+            if only?.contains("tools") == true, let window = NSApp.windows.first(where: { $0.canBecomeMain && !$0.isSheet }) {
+                // What stands above each page, in the usual width and in the smallest.
+                NSApp.appearance = NSAppearance(named: .darkAqua)
+                let all = model.fetch(Account.self), old = window.frame
+                let places: [(String, Place)] = [("overview", .page(.overview)), ("bookings", .page(.bookings)), ("giro", .account(all.first { $0.kind == "giro" }!.uid)), ("card", .account(all.first { $0.kind == "card" }!.uid)),
+                                                 ("category", .category(model.ledger.tree.roots[0])), ("statements", .page(.statements)), ("outbox", .page(.outbox)), ("planned", .page(.planned)), ("templates", .page(.templates)),
+                                                 ("plan", .page(.plan)), ("reports", .page(.reports)), ("categories", .page(.categories)), ("rules", .page(.rules))]
+                for width in [1264.0, 984] {
+                    window.setFrame(CGRect(x: old.minX, y: old.minY, width: width, height: 700), display: true)
+                    for (name, place) in places {
+                        model.place = place
+                        try? await Task.sleep(for: .seconds(0.8))
+                        capture(to: "\(dir)/tools-\(Int(width))-\(name).png")
+                    }
+                }
+                window.setFrame(old, display: true)
+            }
+            if only?.contains("sidebar") == true {
+                for (name, kind, cents) in [("Giro Übung", AccountKind.giro, -27_603), ("Visa Übung", .card, -31_840), ("Sparbuch 1", .savings, 620_000), ("Sparbuch 2", .savings, 329_900)] {
+                    model.context.insert(Account(name: name, bank: "Übungssparkasse", kind: kind, openingCents: cents))
+                }
+                model.save()
+                for mode in ["light", "dark"] {
+                    NSApp.appearance = NSAppearance(named: mode == "light" ? .aqua : .darkAqua)
+                    model.place = mode == "light" ? .page(.overview) : .page(.bookings)
+                    try? await Task.sleep(for: .seconds(1))
+                    capture(to: "\(dir)/sidebar-\(mode).png")
+                }
+                let more = NSWindow(contentViewController: NSHostingController(rootView: SidebarMore(rest: SidebarMosaic.shared.rest) {}.environment(model)))
+                more.isReleasedWhenClosed = false
+                more.makeKeyAndOrderFront(nil)
+                try? await Task.sleep(for: .seconds(1))
+                capture(to: "\(dir)/sidebar-more.png", window: more)
+                more.close()
+                for style in [SidebarStyle.tiles, .list] {
+                    SidebarMosaic.shared.style = style
+                    try? await Task.sleep(for: .seconds(1))
+                    capture(to: "\(dir)/sidebar-\(style.rawValue).png")
+                }
+                SidebarMosaic.shared.style = .mosaic
+                if let window = NSApp.windows.first(where: { $0.canBecomeMain && !$0.isSheet }) {
+                    let old = window.frame
+                    window.setFrame(CGRect(x: old.minX, y: old.minY, width: old.width, height: 640), display: true)
+                    try? await Task.sleep(for: .seconds(1))
+                    capture(to: "\(dir)/sidebar-low.png")
+                    window.setFrame(old, display: true)
+                }
+            }
+            if only?.contains("carry") == true {
+                // Below zero at the end of a month, and nothing booked in the running one.
+                let low = Account(name: "Übungsgiro", bank: "Übungssparkasse", kind: .giro, openingCents: 20_000)
+                model.context.insert(low)
+                let start = Analysis.startOfMonth(.now)
+                for (month, day, name, cents) in [(-2, 3, "Arbeit AG", 180_000), (-2, 9, "Hausverwaltung", -141_000), (-1, 2, "Arbeit AG", 180_000), (-1, 5, "Hausverwaltung", -141_000), (-1, 18, "Autowerkstatt", -125_603)] {
+                    let first = Day.calendar.date(byAdding: .month, value: month, to: start)!
+                    model.context.insert(Booking(ImportedBooking(date: Day.calendar.date(byAdding: .day, value: day, to: first)!, payee: name, purpose: "Beispiel", cents: cents), account: low.uid, category: nil))
+                }
+                model.save()
+                for (name, place) in [("low", Place.account(low.uid)), ("all", .page(.bookings))] {
+                    for mode in ["light", "dark"] {
+                        NSApp.appearance = NSAppearance(named: mode == "light" ? .aqua : .darkAqua)
+                        model.place = place
+                        try? await Task.sleep(for: .seconds(1))
+                        capture(to: "\(dir)/carry-\(name)-\(mode).png")
+                    }
+                }
             }
             if only?.contains("bill") == true, let card = model.fetch(Account.self).first(where: { $0.kind == "card" }) {
                 // No day entered: the bills come from the bookings, the balance from the bank.
@@ -447,8 +561,22 @@ enum Snapshot {
                 (access.app, access.pem) = ("aaaaaaaa-bbbb-cccc-dddd-eeeeeeeeeeee", "x")
                 access.connections = [.init(id: "s1", bank: "Übungsbank", country: "DE", until: .now.addingTimeInterval(150 * 86_400), links: [.init(account: .init(uid: "u", iban: "", name: "Konto"), target: nil, fetched: nil)]),
                                       .init(id: "s2", bank: "Musterbank", country: "DE", until: .now.addingTimeInterval(-86_400), links: [])]
+                // Two accounts that both ways can reach.
+                let mine = model.fetch(Account.self).sorted { $0.createdAt < $1.createdAt }.prefix(2)
+                access.connections[0].links = mine.map { .init(account: .init(uid: $0.name, iban: "", name: $0.name), target: $0.uid, fetched: nil) }
+                var bank = BankAccess()
+                (bank.login.product, bank.login.address, bank.login.bankCode, bank.login.user) = ("0123456789ABCDEF012345678", "https://bank.example/fints30", PracticeBank.bankCode, "erika.muster")
+                bank.links = Dictionary(uniqueKeysWithValues: mine.enumerated().map { ("DE0\($0)", .init(account: $1.uid)) })
+                BankSafe.access = bank
                 OpenBankingAccess.saved = access
+                if let first = mine.first { model.setRoute(.psd2, of: [first.uid]) }
                 await below("ready")
+                model.sheet = .account(mine.first?.uid)
+                try? await Task.sleep(for: .seconds(1.2))
+                capture(to: "\(dir)/psd2-account.png", window: NSApp.windows.compactMap(\.attachedSheet).first)
+                model.sheet = nil
+                try? await Task.sleep(for: .seconds(0.6))
+                BankSafe.access = nil
                 model.sheet = .openBanking(.connect)
                 try? await Task.sleep(for: .seconds(1.2))
                 capture(to: "\(dir)/psd2-sheet.png", window: NSApp.windows.compactMap(\.attachedSheet).first)
@@ -478,6 +606,8 @@ enum Snapshot {
                 }
             }
             if only?.contains("bank") == true { await bank(model, dir) }
+            if only?.contains("logos") == true { await logos(model, dir) }
+            if only?.contains("providers") == true { await providers(model, dir) }
             if only?.contains("desk") == true { await desk(model, dir) }
             if only?.contains("shelf") == true { await shelf(model, dir) }
             if only?.contains("payment") == true { await payment(model, dir) }
@@ -559,6 +689,61 @@ enum Snapshot {
         model.sheet = nil
     }
 
+    /// Every logo of the app in the sizes it is used in, and contracts with and without one.
+    static func providers(_ model: AppModel, _ dir: String) async {
+        SeedData.companies(model)
+        for mode in ["light", "dark"] {
+            NSApp.appearance = NSAppearance(named: mode == "light" ? .aqua : .darkAqua)
+            for (name, page) in [("overview", Place.page(.overview)), ("contracts", .page(.contracts)), ("bookings", .page(.bookings))] {
+                model.place = page
+                try? await Task.sleep(for: .seconds(1.2))
+                capture(to: "\(dir)/providers-\(name)-\(mode).png")
+            }
+            let all = (Provider.all + Provider.companies).filter { ProviderLogo.name(for: $0) != nil }
+            let grid = LazyVGrid(columns: Array(repeating: GridItem(.fixed(160), alignment: .leading), count: 5), alignment: .leading, spacing: Space.md) {
+                ForEach(all) { one in HStack { BankTile(provider: one, size: 40); BankTile(provider: one); Text(one.name).lineLimit(1) } }
+            }
+            let accounts = model.fetch(Account.self).sorted { $0.createdAt < $1.createdAt }
+            let cards = HStack(alignment: .top) { ForEach(accounts) { AccountTile(account: $0, cents: 123_456) }; if let card = accounts.last { BankCard(account: card, cents: -4_200) } }
+            let window = NSWindow(contentViewController: NSHostingController(rootView: VStack(alignment: .leading, spacing: Space.lg) { grid; cards }.environment(model).padding(Space.lg).frame(width: 900).font(.app(.callout))))
+            window.isReleasedWhenClosed = false
+            window.makeKeyAndOrderFront(nil)
+            try? await Task.sleep(for: .seconds(1))
+            capture(to: "\(dir)/providers-all-\(mode).png", window: window)
+            window.close()
+        }
+    }
+
+    /// Own pictures for banks. Made up, never a real logo.
+    static func logos(_ model: AppModel, _ dir: String) async {
+        for (i, provider) in model.ownProviders.prefix(2).enumerated() {
+            let context = CGContext(data: nil, width: 300, height: 300, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+            if i == 1 { context.setFillColor(CGColor(srgbRed: 0.1, green: 0.1, blue: 0.4, alpha: 1)); context.fill(CGRect(x: 0, y: 0, width: 300, height: 300)) }
+            context.setFillColor(CGColor(srgbRed: 1, green: 0.6, blue: 0, alpha: 1))
+            context.fillEllipse(in: CGRect(x: 40, y: 40, width: 220, height: 220))
+            context.setFillColor(CGColor(srgbRed: 0, green: 0.5, blue: 0.5, alpha: 1))
+            context.fill(CGRect(x: 110, y: 110, width: 80, height: 80))
+            if let png = NSBitmapImageRep(cgImage: context.makeImage()!).representation(using: .png, properties: [:]) { model.setLogo(png, for: provider.id) }
+        }
+        for mode in ["light", "dark"] {
+            NSApp.appearance = NSAppearance(named: mode == "light" ? .aqua : .darkAqua)
+            model.sidebar = .overview
+            try? await Task.sleep(for: .seconds(1.5))
+            capture(to: "\(dir)/logos-overview-\(mode).png")
+            model.sheet = .account(model.fetch(Account.self).min { $0.createdAt < $1.createdAt }?.uid)
+            try? await Task.sleep(for: .seconds(1))
+            capture(to: "\(dir)/logos-account-\(mode).png", window: NSApp.windows.compactMap(\.attachedSheet).first)
+            model.sheet = nil
+            try? await Task.sleep(for: .seconds(0.7))
+        }
+        let settings = NSWindow(contentViewController: NSHostingController(rootView: Form { LogoSettings() }.formStyle(.grouped).frame(width: 520, height: 420).environment(model).font(.app(.body))))
+        settings.isReleasedWhenClosed = false
+        settings.makeKeyAndOrderFront(nil)
+        try? await Task.sleep(for: .seconds(1))
+        capture(to: "\(dir)/logos-settings.png", window: settings)
+        settings.close()
+    }
+
     /// The gallery, a statement, the settings per account, and the window with the bank's page.
     static func shelf(_ model: AppModel, _ dir: String) async {
         model.openStatements()
@@ -572,6 +757,12 @@ enum Snapshot {
             if i < 25 { info.seen = .now }
             _ = try? model.statements.add(StatementFile(info: info, pdf: pdf))
         }
+        for (i, text) in ["Neue Geschäftsbedingungen", "Preisinformation", "Änderung beim Sparbuch", "Jahressteuerbescheinigung"].enumerated() {
+            var info = StatementInfo()
+            (info.account, info.accountName, info.notice, info.subject, info.to) = (accounts[i % 2].uid, accounts[i % 2].name, true, text, Day.calendar.date(byAdding: .day, value: -9 * i, to: .now))
+            if i > 1 { info.seen = .now }
+            _ = try? model.statements.add(StatementFile(info: info, pdf: SampleStatement.letter(text)))
+        }
         model.statements.selection = Set(model.statements.list.prefix(1).map(\.id))
         var plan = StatementPlan()
         (plan.isOn, plan.address, plan.looked) = (true, "https://www.berliner-sparkasse.de", Date.now.addingTimeInterval(-40 * 86_400))
@@ -581,6 +772,23 @@ enum Snapshot {
         model.sidebar = .statements
         let server = try? PracticeSite(["/": ("text/html", nil, PracticeSite.page), "/liste": ("text/html", nil, PracticeSite.list), "/aktivitaeten": ("text/html", nil, PracticeSite.activity())])
         await server?.start()
+        // A visit to the postbox that waits for the phone.
+        let bank = PracticePostbox(pdfs: [:], approvals: 40)
+        BankSite.testsPostbox = true
+        if let box = try? PracticeSite([:], answer: { bank.answer($0) }) {
+            await box.start()
+            SiteLogin(host: "127.0.0.1", user: PracticePostbox.user, pin: PracticePostbox.pin).save()
+            model.fetchPostbox(BankSite(url: box.url, name: "Übungssparkasse", accounts: accounts.map(\.uid)))
+            for _ in 0..<200 where model.postbox?.phase != .approval { try? await Task.sleep(for: .seconds(0.05)) }
+            try? await Task.sleep(for: .seconds(0.5))
+            capture(to: "\(dir)/shelf-postbox.png")
+            model.postbox?.cancel()
+            try? await Task.sleep(for: .seconds(0.5))
+            capture(to: "\(dir)/shelf-postbox-stopped.png")
+            model.closePostbox()
+            box.stop()
+        }
+        BankSite.testsPostbox = false
         for mode in ["light", "dark"] {
             NSApp.appearance = NSAppearance(named: mode == "light" ? .aqua : .darkAqua)
             try? await Task.sleep(for: .seconds(1.5))
@@ -599,6 +807,13 @@ enum Snapshot {
             model.sheet = .statementPlans
             try? await Task.sleep(for: .seconds(1))
             capture(to: "\(dir)/shelf-plans-\(mode).png", window: NSApp.windows.compactMap(\.attachedSheet).first)
+            SiteLogin(host: "www.berliner-sparkasse.de", user: "erika.muster", pin: "12345").save()
+            let access = NSWindow(contentViewController: NSHostingController(rootView: SiteAccessSheet(account: accounts[0], plan: .constant(model.statements.plans[accounts[0].uid] ?? plan)).environment(model)))
+            access.isReleasedWhenClosed = false
+            access.makeKeyAndOrderFront(nil)
+            try? await Task.sleep(for: .seconds(1))
+            capture(to: "\(dir)/shelf-access-\(mode).png", window: access)
+            access.close()
             model.sheet = nil
             try? await Task.sleep(for: .seconds(0.7))
             if let server { model.sheet = .bankSite(BankSite(url: server.url, name: "Übungsbank", accounts: accounts.map(\.uid))) }
@@ -737,6 +952,25 @@ enum Snapshot {
         model.sheet = nil
         try? await Task.sleep(for: .seconds(0.8))
         capture(to: "\(dir)/bank-toolbar.png")
+        // The bank does not list the order for the accounts.
+        BankRun.testSend = await PracticeBank(statement: "", balance: 0, openChecks: 0, documents: [Data("%PDF-1.4".utf8)], hidesDocuments: true, refusesHidden: true, documentVersion: 1).send
+        BankSafe.pin = nil
+        model.fetchStatements()
+        try? await Task.sleep(for: .seconds(1))
+        guard let ask = BankRun.current else { return }
+        func answered() async { for _ in 0..<100 { if case .statements = ask.step, !ask.isBusy { return }; try? await Task.sleep(for: .seconds(0.1)) } }
+        ask.start(pin: PracticeBank.pin, keep: false)
+        await answered()
+        await shot("statements")
+        if case .statements(let list) = ask.step, let one = list.first(where: \.mayAsk) {
+            ask.ask(for: one)
+            ask.start(pin: PracticeBank.pin, keep: false)
+            await answered()
+            NSApp.appearance = NSAppearance(named: .darkAqua)
+            await shot("asked")
+            NSApp.appearance = NSAppearance(named: .aqua)
+        }
+        model.sheet = nil
     }
 
     /// Captures the real window with screencapture, so glass, sidebars, and

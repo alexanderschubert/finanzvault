@@ -82,9 +82,9 @@ struct PlanPage: View {
                 }
                 if !narrow { Spacer(minLength: 0) }
                 HStack(alignment: .bottom, spacing: narrow ? Space.lg : Space.xxl) {
-                    LegendValue(title: "Einkommen", cents: plan.income)
-                    LegendValue(title: "Bezahlt", cents: plan.paid, color: Self.paidColor, flow: .plain)
-                    LegendValue(title: "Offen", cents: left, color: Tone.expenseBar, flow: .out)
+                    LegendValue(title: loc("Einkommen"), cents: plan.income)
+                    LegendValue(title: loc("Bezahlt"), cents: plan.paid, color: Self.paidColor, flow: .plain)
+                    LegendValue(title: loc("Offen"), cents: left, color: Tone.expenseBar, flow: .out)
                 }
                 .font(narrow ? .app(.callout) : nil)
             }
@@ -141,7 +141,7 @@ struct PlanPage: View {
             let incomes = plan.incomes.filter { !onlyOpen || $0.paid < $0.cents }
             if !incomes.isEmpty {
                 // Most plans have one group with this very name.
-                if incomes.map(\.name) == ["Einnahmen"] { Color.clear.frame(height: Space.sm) }
+                if incomes.map(\.name) == [loc("Einnahmen")] { Color.clear.frame(height: Space.sm) }
                 else { Text("Einnahmen").font(.app(.headline)).padding(.top, Space.lg) }
                 groups(incomes)
             }
@@ -210,7 +210,7 @@ struct PlanPage: View {
             Text(isIncome ? "da" : "fertig").foregroundStyle(Tone.income)
         } else {
             // Without a column title the word says what it is.
-            Text((narrow ? "noch " : "") + Money.format(cents)).foregroundStyle(isIncome ? AnyShapeStyle(.primary) : AnyShapeStyle(Tone.minus))
+            Text((narrow ? loc("noch ") : "") + Money.format(cents)).foregroundStyle(isIncome ? AnyShapeStyle(.primary) : AnyShapeStyle(Tone.minus))
         }
     }
 
@@ -368,13 +368,13 @@ struct PlanMonth {
                 let spent = spending[post.categoryID] ?? 0, left = post.cents - spent
                 return Item(id: post.uid, name: post.name, cents: post.cents, isIncome: false, post: post, day: nil, booking: nil, isMarked: false,
                             isPaid: left <= 0, paid: min(spent, post.cents),
-                            detail: left < 0 ? "\(Money.format(-left)) drüber" : "noch \(Money.format(left))", isOver: left < 0)
+                            detail: left < 0 ? loc("\(Money.format(-left)) drüber") : loc("noch \(Money.format(left))"), isOver: left < 0)
             }
             let isPaid = mark ?? (booking != nil)
-            let text = if mark == true { "abgehakt" }
-                else if isPaid, let day = booking.flatMap({ paidOn[$0] }) { "\(post.isIncome ? "eingegangen" : "bezahlt") am \(Self.short(day))" }
-                else if let date { date < Day.calendar.startOfDay(for: now) ? "offen seit \(Self.short(date))" : "fällig am \(Self.short(date))" }
-                else { "ohne festen Tag" }
+            let text = if mark == true { loc("abgehakt") }
+                else if isPaid, let day = booking.flatMap({ paidOn[$0] }) { loc("\(post.isIncome ? loc("eingegangen") : loc("bezahlt")) am \(Self.short(day))") }
+                else if let date { date < Day.calendar.startOfDay(for: now) ? loc("offen seit \(Self.short(date))") : loc("fällig am \(Self.short(date))") }
+                else { loc("ohne festen Tag") }
             return Item(id: post.uid, name: post.name, cents: post.cents, isIncome: post.isIncome, post: post,
                         day: date.map { Day.calendar.component(.day, from: $0) }, booking: mark == false ? nil : booking, isMarked: mark != nil,
                         isPaid: isPaid, paid: isPaid ? post.cents : 0, detail: text, isOver: false)
@@ -382,19 +382,19 @@ struct PlanMonth {
 
         var byName = Dictionary(grouping: due.filter { !$0.isIncome }, by: { Self.title($0.group) }).mapValues { $0.map(item) }
         if !rates.isEmpty {
-            byName["Kredite", default: []] += rates.map { loan, rows in
+            byName[loc("Kredite"), default: []] += rates.map { loan, rows in
                 func isDone(_ row: Installment) -> Bool { loanStates[loan.uid]?[row.number]?.isSettled ?? (row.date <= now) }
                 if rows.count > 1 {
                     let paid = rows.filter(isDone)
                     return Item(id: loan.uid, name: loan.name, cents: rows.reduce(0) { $0 + $1.amount }, isIncome: false, post: nil,
                                 day: Day.calendar.component(.day, from: (rows.first { !isDone($0) } ?? rows[0]).date), booking: nil, isMarked: false,
-                                isPaid: paid.count == rows.count, paid: paid.reduce(0) { $0 + $1.amount }, detail: "\(paid.count) von \(rows.count) Raten bezahlt", isOver: false)
+                                isPaid: paid.count == rows.count, paid: paid.reduce(0) { $0 + $1.amount }, detail: loc("\(paid.count) von \(rows.count) Raten bezahlt"), isOver: false)
                 }
                 let rate = rows[0]
                 let state = loanStates[loan.uid]?[rate.number], done = state?.isSettled ?? (rate.date <= now)
                 let payment: LoanPayments.Payment? = if case .paid(let p) = state { p } else { nil }
-                let text = if let payment { "bezahlt am \(Self.short(payment.date))" } else if state == .open || state == .due { "offen seit \(Self.short(rate.date))" }
-                    else if state == .ticked { "abgehakt" } else { "\(done ? "Rate vom" : "Rate am") \(Self.short(rate.date))" }
+                let text = if let payment { loc("bezahlt am \(Self.short(payment.date))") } else if state == .open || state == .due { loc("offen seit \(Self.short(rate.date))") }
+                    else if state == .ticked { loc("abgehakt") } else { "\(done ? loc("Rate vom") : loc("Rate am")) \(Self.short(rate.date))" }
                 return Item(id: loan.uid, name: loan.name, cents: rate.amount, isIncome: false, post: nil, day: Day.calendar.component(.day, from: rate.date),
                             booking: payment?.id, isMarked: false, isPaid: done, paid: done ? rate.amount : 0,
                             detail: text, isOver: false)
@@ -409,17 +409,17 @@ struct PlanMonth {
             .sorted { $0.name < $1.name }
     }
 
-    private static func title(_ group: String) -> String { group.isEmpty ? "Ohne Gruppe" : group }
+    private static func title(_ group: String) -> String { group.isEmpty ? loc("Ohne Gruppe") : group }
     private static func short(_ date: Date) -> String { date.formatted(.dateTime.day().month(.abbreviated).locale(german)) }
 }
 
 extension PlanPost {
     static func rhythmName(_ every: Int) -> String {
         switch every {
-        case 3: "vierteljährlich"
-        case 6: "halbjährlich"
-        case 12: "jährlich"
-        default: "monatlich"
+        case 3: loc("vierteljährlich")
+        case 6: loc("halbjährlich")
+        case 12: loc("jährlich")
+        default: loc("monatlich")
         }
     }
 }
@@ -442,14 +442,14 @@ struct PostSheet: View {
 
     var body: some View {
         let groups = Set(posts.map(\.group)).filter { !$0.isEmpty }.sorted()
-        FormSheet(title: id == nil ? "Neuer Planposten" : "Planposten bearbeiten", confirm: id == nil ? "Hinzufügen" : "Sichern",
+        FormSheet(title: id == nil ? loc("Neuer Planposten") : loc("Planposten bearbeiten"), confirm: id == nil ? loc("Hinzufügen") : loc("Sichern"),
                   valid: !name.trimmingCharacters(in: .whitespaces).isEmpty && (Money.parse(amount) ?? 0) > 0 && (!ends || end >= start),
                   action: save) {
             Section {
                 Picker("Art", selection: $isIncome) { Text("Ausgabe").tag(false); Text("Einnahme").tag(true) }.pickerStyle(.segmented)
                 Field("Name", text: $name, prompt: Text("z. B. Miete"))
-                Field("Betrag in €", text: $amount, prompt: Text("0,00"))
-                Field("Gruppe", text: $group, prompt: Text("z. B. Wohnen"))
+                Field(loc("Betrag in €"), text: $amount, prompt: Text("0,00"))
+                Field(loc("Gruppe"), text: $group, prompt: Text("z. B. Wohnen"))
                     #if os(macOS)
                     .textInputSuggestions { ForEach(groups, id: \.self) { Text($0).textInputCompletion($0) } }
                     #endif

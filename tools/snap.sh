@@ -14,4 +14,4 @@ rm -rf ~/Library/Saved\ Application\ State/$FV_ID.savedState
 # Seed data only fills an empty store, so start from nothing.
 rm -rf ${store:h}
 rm -rf $shots
-APP_STORE=$store APP_SEED=1 APP_SNAPSHOT=$shots $app "$@"
+APP_STORE=$store APP_SEED=1 APP_SNAPSHOT=$shots $app "$@" -AppleLanguages "(${APP_LANG:-de})"

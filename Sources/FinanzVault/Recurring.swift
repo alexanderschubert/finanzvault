@@ -38,7 +38,7 @@ final class Recurring {
     var isActive: Bool { !isPaused && !isOver }
 
     static let rhythms = [0, 1, 3, 6, 12]
-    static func rhythmName(_ months: Int) -> String { months == 0 ? "wöchentlich" : PlanPost.rhythmName(months) }
+    static func rhythmName(_ months: Int) -> String { months == 0 ? loc("wöchentlich") : PlanPost.rhythmName(months) }
 }
 
 extension Archive.RecurringRecord {
@@ -147,13 +147,13 @@ struct RecurringPage: View {
                 ScrollView {
                     VStack(alignment: .leading, spacing: Space.lg) {
                         Flex {
-                            StatCard(title: "Einnahmen je Monat", cents: monthly.filter { $0 > 0 }.reduce(0, +), symbol: "arrow.down.left", color: Tone.incomeBar, area: "recurring")
-                            StatCard(title: "Ausgaben je Monat", cents: -monthly.filter { $0 < 0 }.reduce(0, +), symbol: "arrow.up.right", color: Tone.expenseBar, area: "recurring", flow: .out)
-                            StatCard(title: "Bleibt übrig", cents: monthly.reduce(0, +), symbol: "equal", color: Tone.left, area: "recurring")
+                            StatCard(title: loc("Einnahmen je Monat"), cents: monthly.filter { $0 > 0 }.reduce(0, +), symbol: "arrow.down.left", color: Tone.incomeBar, area: "recurring")
+                            StatCard(title: loc("Ausgaben je Monat"), cents: -monthly.filter { $0 < 0 }.reduce(0, +), symbol: "arrow.up.right", color: Tone.expenseBar, area: "recurring", flow: .out)
+                            StatCard(title: loc("Bleibt übrig"), cents: monthly.reduce(0, +), symbol: "equal", color: Tone.left, area: "recurring")
                         }
                         .fixedSize(horizontal: false, vertical: true)
-                        if !active.isEmpty { list("Nächste Termine", active) }
-                        if !resting.isEmpty { list("Pausiert oder beendet", resting) }
+                        if !active.isEmpty { list(loc("Nächste Termine"), active) }
+                        if !resting.isEmpty { list(loc("Pausiert oder beendet"), resting) }
                     }
                     .padding(Space.margin)
                     .gridArea("recurring")
@@ -198,12 +198,12 @@ struct RecurringPage: View {
     }
 
     private func date(_ item: Recurring) -> some View {
-        Text(item.isOver ? "beendet" : item.isPaused ? "pausiert" : Day.text(item.next)).monospacedDigit().foregroundStyle(.secondary)
+        Text(item.isOver ? loc("beendet") : item.isPaused ? loc("pausiert") : Day.text(item.next)).monospacedDigit().foregroundStyle(.secondary)
     }
 
     private func row(_ item: Recurring) -> some View {
         HStack(spacing: Space.md) {
-            CategoryTile(category: categories.first { $0.uid == item.categoryID })
+            PayeeLogo(item.name) { CategoryTile(category: categories.first { $0.uid == item.categoryID }) }
             VStack(alignment: .leading, spacing: 0) {
                 Text(item.name).fontWeight(.medium).lineLimit(1)
                 Text([Recurring.rhythmName(item.months), accounts.first { $0.uid == item.accountID }?.name ?? "–"].joined(separator: " · "))
@@ -241,14 +241,14 @@ struct RecurringSheet: View {
     @State private var end = Date.now
 
     var body: some View {
-        FormSheet(title: id == nil ? "Neue wiederkehrende Buchung" : "Wiederkehrende Buchung bearbeiten",
-                  confirm: id == nil ? "Anlegen" : "Sichern",
+        FormSheet(title: id == nil ? loc("Neue wiederkehrende Buchung") : loc("Wiederkehrende Buchung bearbeiten"),
+                  confirm: id == nil ? loc("Anlegen") : loc("Sichern"),
                   valid: !name.trimmingCharacters(in: .whitespaces).isEmpty && (Money.parse(amount) ?? 0) > 0 && account != nil
                     && (!ends || Day.calendar.startOfDay(for: end) >= Day.calendar.startOfDay(for: next)), action: save) {
             Section {
                 Picker("Art", selection: $isExpense) { Text("Ausgabe").tag(true); Text("Einnahme").tag(false) }.pickerStyle(.segmented)
                 Field("Name", text: $name, prompt: Text("z. B. Miete"))
-                Field("Betrag in €", text: $amount, prompt: Text("0,00"))
+                Field(loc("Betrag in €"), text: $amount, prompt: Text("0,00"))
                 Picker("Konto", selection: $account) { ForEach(accounts.filter { !$0.isPoints }) { Text($0.name).tag(Optional($0.uid)) } }
                 Picker("Kategorie", selection: $category) {
                     Text("Keine").tag(UUID?.none)
@@ -280,9 +280,9 @@ struct RecurringSheet: View {
         let rule = Recurrence(months: months, anchor: Day.calendar.component(.day, from: next), end: ends ? end : nil)
         let count = rule.due(from: next, today: .now).dates.count
         return switch count {
-        case 0: "Kommt die Zahlung später per CSV von der Bank, ersetzt sie die gebuchte. So entsteht nichts doppelt."
-        case 1: "Der Termin ist schon erreicht und wird beim Sichern gebucht."
-        default: "\(count) Termine sind schon erreicht und werden beim Sichern gebucht."
+        case 0: loc("Kommt die Zahlung später per CSV von der Bank, ersetzt sie die gebuchte. So entsteht nichts doppelt.")
+        case 1: loc("Der Termin ist schon erreicht und wird beim Sichern gebucht.")
+        default: loc("\(count) Termine sind schon erreicht und werden beim Sichern gebucht.")
         }
     }
 

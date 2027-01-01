@@ -1,0 +1,4 @@
+"NSDownloadsFolderUsageDescription" = "FinanzVault erkennt hier neue Kontoauszüge, die du bei deiner Bank heruntergeladen hast.";
+"NSLocalNetworkUsageDescription" = "FinanzVault sendet Kontoauszüge und Überweisungen an deinen eigenen Paperless-Server, wenn du ihn einrichtest.";
+"NSFaceIDUsageDescription" = "FinanzVault entsperrt deine Finanzen mit Face ID.";
+"NSCameraUsageDescription" = "FinanzVault liest Empfänger, IBAN und Betrag von einer Rechnung. Das Foto wird nicht gespeichert.";

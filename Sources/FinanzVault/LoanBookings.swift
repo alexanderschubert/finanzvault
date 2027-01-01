@@ -88,12 +88,12 @@ extension LoanPayments.State {
 
     func text(_ row: Installment) -> String {
         switch self {
-        case .paid(let p): "bezahlt am \(Day.text(p.date))" + (p.cents == row.amount ? "" : " mit \(Money.format(p.cents))")
-        case .ticked: "von Hand abgehakt"
-        case .assumed: "gilt als bezahlt, ohne Buchung"
-        case .due: "gerade fällig, noch keine Buchung"
-        case .open: "offen, keine Buchung gefunden"
-        case .upcoming: "kommt noch"
+        case .paid(let p): loc("bezahlt am \(Day.text(p.date))") + (p.cents == row.amount ? "" : loc(" mit \(Money.format(p.cents))"))
+        case .ticked: loc("von Hand abgehakt")
+        case .assumed: loc("gilt als bezahlt, ohne Buchung")
+        case .due: loc("gerade fällig, noch keine Buchung")
+        case .open: loc("offen, keine Buchung gefunden")
+        case .upcoming: loc("kommt noch")
         }
     }
 }
@@ -158,8 +158,8 @@ struct LoanBookingsBar: View {
                 }
             }
             if loan.usesBookings {
-                Text(found == 0 ? "Noch keine passende Buchung gefunden. Wähle eine Kategorie oder tippe vor einer Rate auf den Kreis."
-                     : (found == 1 ? "1 Rate hat eine Buchung" : "\(found) Raten haben eine Buchung") + (open > 0 ? ", \(open == 1 ? "1 ist offen" : "\(open) sind offen").\(loan.isSmall ? "" : " Offene Raten zählen nicht als getilgt.")" : "."))
+                Text(found == 0 ? loc("Noch keine passende Buchung gefunden. Wähle eine Kategorie oder tippe vor einer Rate auf den Kreis.")
+                     : (found == 1 ? loc("1 Rate hat eine Buchung") : loc("\(found) Raten haben eine Buchung")) + (open > 0 ? ", \(open == 1 ? loc("1 ist offen") : loc("\(open) sind offen")).\(loan.isSmall ? "" : loc(" Offene Raten zählen nicht als getilgt."))" : "."))
                     .font(.app(.callout)).foregroundStyle(open > 0 ? AnyShapeStyle(Tone.warning) : AnyShapeStyle(.secondary)).fixedSize(horizontal: false, vertical: true)
             }
         }
@@ -183,11 +183,11 @@ struct LoanBookingSheet: View {
             return words.isEmpty ? abs(p.date.timeIntervalSince(row.date)) < 62 * 86_400 : words.allSatisfy { text.contains($0) }
         }
         .sorted { rank($0) < rank($1) }
-        FormSheet(title: "Rate \(row.number) zuordnen", confirm: "Zuordnen", valid: chosen != nil, action: { if let chosen { model.mark(loan, row.date, .booking(chosen)) } }, width: 520) {
+        FormSheet(title: loc("Rate \(row.number) zuordnen"), confirm: loc("Zuordnen"), valid: chosen != nil, action: { if let chosen { model.mark(loan, row.date, .booking(chosen)) } }, width: 520) {
             Section {
                 LabeledContent("Fällig", value: Day.text(row.date))
                 LabeledContent("Betrag", value: Money.format(row.amount))
-                Field("Suchen", text: $search, prompt: Text("Name, Zweck, Betrag"))
+                Field(loc("Suchen"), text: $search, prompt: Text("Name, Zweck, Betrag"))
             }
             Section(words.isEmpty ? "Ausgaben rund um diesen Tag" : "Gefundene Ausgaben") {
                 if list.isEmpty { Text("Keine passende Ausgabe.").foregroundStyle(.secondary) }
@@ -197,7 +197,7 @@ struct LoanBookingSheet: View {
                             Image(systemName: chosen == payment.id ? "checkmark.circle.fill" : "circle").foregroundStyle(chosen == payment.id ? AnyShapeStyle(.tint) : AnyShapeStyle(.secondary))
                             VStack(alignment: .leading, spacing: 0) {
                                 Text(payment.text).lineLimit(1)
-                                Text(Day.text(payment.date) + (used[payment.id].map { ", gehört zu Rate \($0)" } ?? "")).font(.app(.callout)).foregroundStyle(.secondary)
+                                Text(Day.text(payment.date) + (used[payment.id].map { loc(", gehört zu Rate \($0)") } ?? "")).font(.app(.callout)).foregroundStyle(.secondary)
                             }
                             Spacer(minLength: Space.sm)
                             Text(Money.format(payment.cents)).monospacedDigit()

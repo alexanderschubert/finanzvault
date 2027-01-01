@@ -28,6 +28,8 @@ public struct WidgetSnapshot: Codable, Equatable, Sendable {
     /// Only what the person chose. nil in a file from before version 2.8.
     public var loans: [Meter]?, budgets: [Meter]?
     public var updated: Date
+    /// The language chosen in the app. nil in a file from before version 6.0.
+    public var language: String? = Language.isEnglish ? "en" : "de"
 
     public init(month: Date, total: Int, accounts: [Line], income: Int, expense: Int, planFree: Int?, bookings: [Line], loans: [Meter] = [], budgets: [Meter] = [], updated: Date = .now) {
         self.month = month; self.total = total; self.accounts = accounts; self.income = income; self.expense = expense

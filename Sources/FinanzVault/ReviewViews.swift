@@ -15,8 +15,8 @@ struct MonthReportView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: Space.lg) {
                 Flex {
-                    stat("Einnahmen", report.total.income, report.usual?.income, "arrow.down.left", Tone.incomeBar)
-                    stat("Ausgaben", report.total.expense, report.usual?.expense, "arrow.up.right", Tone.expenseBar)
+                    stat(loc("Einnahmen"), report.total.income, report.usual?.income, "arrow.down.left", Tone.incomeBar)
+                    stat(loc("Ausgaben"), report.total.expense, report.usual?.expense, "arrow.up.right", Tone.expenseBar)
                     Card(title: "", name: "rate", area: "report") {
                         HStack(spacing: Space.lg) {
                             Ring(ratio: max(0, report.savingsRate ?? 0) / 100) {
@@ -34,11 +34,11 @@ struct MonthReportView: View {
                 .fixedSize(horizontal: false, vertical: true)
                 let spending = Analysis.spending(rows.map(\.entry), from: Analysis.startOfMonth(month), to: Day.calendar.date(byAdding: .month, value: 1, to: Analysis.startOfMonth(month))!)
                 if !spending.isEmpty {
-                    Card(title: "Ausgaben nach Kategorie", name: "ring", area: "report") {
+                    Card(title: loc("Ausgaben nach Kategorie"), name: "ring", area: "report") {
                         CategoryRing(spending: spending, categories: ledger.categories)
                     }
                 }
-                Card(title: "Auffällig", name: "notable", area: "report") {
+                Card(title: loc("Auffällig"), name: "notable", area: "report") {
                     if report.usual == nil {
                         Text("Für einen Vergleich fehlen noch ältere Umsätze.").foregroundStyle(.secondary)
                     } else if report.notable.isEmpty {
@@ -48,20 +48,20 @@ struct MonthReportView: View {
                         let category = change.category.flatMap { ledger.categories[$0] }
                         HStack(spacing: Space.md) {
                             CategoryTile(category: category)
-                            Text("\(category?.name ?? "Ohne Kategorie"): \(abs(change.percent)) % \(change.percent > 0 ? "mehr" : "weniger") als üblich")
+                            Text("\(category?.name ?? loc("Ohne Kategorie")): \(abs(change.percent)) % \(change.percent > 0 ? loc("mehr") : loc("weniger")) als üblich")
                             Spacer()
                             Text("\(Money.format(change.cents)) statt \(Money.format(change.usual))").foregroundStyle(.secondary).monospacedDigit()
                         }
                     }
                 }
                 HStack(alignment: .top, spacing: Space.lg) {
-                    Card(title: "Größte Ausgaben", name: "largest", area: "report") {
+                    Card(title: loc("Größte Ausgaben"), name: "largest", area: "report") {
                         if report.largest.isEmpty { Text("Keine Ausgaben.").foregroundStyle(.secondary) }
                         ForEach(Array(report.largest.enumerated()), id: \.offset) { _, row in
                             AmountLine(title: row.title, cents: row.entry.cents)
                         }
                     }
-                    Card(title: "Neue Empfänger", name: "new", area: "report") {
+                    Card(title: loc("Neue Empfänger"), name: "new", area: "report") {
                         if report.newPayees.isEmpty { Text("Niemand Neues in diesem Monat.").foregroundStyle(.secondary) }
                         ForEach(report.newPayees.prefix(8), id: \.self) { Text($0).lineLimit(1) }
                     }
@@ -75,7 +75,7 @@ struct MonthReportView: View {
 
     private func stat(_ title: String, _ cents: Int, _ usual: Int?, _ symbol: String, _ color: Color) -> some View {
         StatCard(title: title, cents: cents, symbol: symbol, color: color, area: "report",
-                 detail: usual.map { "üblich \(Money.format($0))" } ?? "Kein Vergleich", flow: title == "Ausgaben" ? .out : .auto)
+                 detail: usual.map { loc("üblich \(Money.format($0))") } ?? loc("Kein Vergleich"), flow: title == loc("Ausgaben") ? .out : .auto)
     }
 }
 

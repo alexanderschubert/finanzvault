@@ -8,13 +8,13 @@ public enum OpenBankingProblem: LocalizedError, Equatable {
 
     public var errorDescription: String? {
         switch self {
-        case .key: "Das ist kein lesbarer RSA-Schlüssel (.pem)."
-        case .answer: "Die Antwort von Enable Banking ist nicht lesbar."
-        case .expired: "Die Freigabe der Bank ist abgelaufen. Verbinde die Bank neu."
-        case .tooOften: "Die Bank erlaubt heute keinen weiteren Abruf. Versuche es in ein paar Stunden noch einmal."
-        case .address: "Die Rücksprungadresse passt nicht. Trage bei Enable Banking genau die Adresse ein, die in den Einstellungen steht."
-        case .denied(let text): text.isEmpty ? "Die Bank hat die Freigabe nicht erteilt." : "Die Bank hat die Freigabe nicht erteilt: \(text)"
-        case .service(let code, let text): code == 401 || code == 403 ? "Enable Banking lehnt den Zugang ab. Prüfe Anwendungs-ID und Schlüssel und ob die Anwendung aktiv ist. (\(text))" : "Enable Banking meldet einen Fehler (\(code)): \(text)"
+        case .key: loc("Das ist kein lesbarer RSA-Schlüssel (.pem).")
+        case .answer: loc("Die Antwort von Enable Banking ist nicht lesbar.")
+        case .expired: loc("Die Freigabe der Bank ist abgelaufen. Verbinde die Bank neu.")
+        case .tooOften: loc("Die Bank erlaubt heute keinen weiteren Abruf. Versuche es in ein paar Stunden noch einmal.")
+        case .address: loc("Die Rücksprungadresse passt nicht. Trage bei Enable Banking genau die Adresse ein, die in den Einstellungen steht.")
+        case .denied(let text): text.isEmpty ? loc("Die Bank hat die Freigabe nicht erteilt.") : loc("Die Bank hat die Freigabe nicht erteilt: \(text)")
+        case .service(let code, let text): code == 401 || code == 403 ? loc("Enable Banking lehnt den Zugang ab. Prüfe Anwendungs-ID und Schlüssel und ob die Anwendung aktiv ist. (\(text))") : loc("Enable Banking meldet einen Fehler (\(code)): \(text)")
         }
     }
 }

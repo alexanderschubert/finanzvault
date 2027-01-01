@@ -1,3 +1,4 @@
+import FinanzVaultKit
 #if os(macOS)
 import AppKit
 import SwiftUI
@@ -23,9 +24,9 @@ struct FinanzVaultApp: App {
                 .environment(model)
                 .themed()
                 .overlay { if GridOverlay.enabled { GridOverlay() } }
-                .frame(minWidth: 920, minHeight: 560)
+                .frame(minWidth: 984, minHeight: 560)
         }
-        .defaultSize(width: 1240, height: 800)
+        .defaultSize(width: 1320, height: 840)
         .defaultLaunchBehavior(.presented)
         .windowToolbarStyle(.unified)
         .commands {
@@ -38,7 +39,7 @@ struct FinanzVaultApp: App {
             }
             CommandGroup(replacing: .newItem) {
                 Button("Neuer Umsatz …") { model.newBooking() }.keyboardShortcut("n").disabled(!menu.unlocked)
-                Button("Neues Konto …") { model.sheet = .account(nil) }.keyboardShortcut("n", modifiers: [.command, .shift]).disabled(!menu.unlocked)
+                Button("Konto hinzufügen …") { model.sheet = .addAccount }.keyboardShortcut("n", modifiers: [.command, .shift]).disabled(!menu.unlocked)
                 Button("Neue Kategorie …") { model.sheet = .category(nil) }.keyboardShortcut("n", modifiers: [.command, .option]).disabled(!menu.unlocked)
                 Button("Neue Gruppe …") { model.sheet = .group(nil) }.keyboardShortcut("g", modifiers: [.command, .option]).disabled(!menu.unlocked)
                 Button("Neue Regel …") { model.sheet = .rule(nil, from: nil) }.keyboardShortcut("e", modifiers: [.command, .option]).disabled(!menu.unlocked)
@@ -71,7 +72,7 @@ struct FinanzVaultApp: App {
                 Button("Einführungstour") { model.sheet = .tour(.welcome) }.keyboardShortcut("?", modifiers: .command).disabled(!menu.unlocked)
             }
             CommandGroup(replacing: .printItem) {
-                Button("Drucken …") { model.printBookings() }.keyboardShortcut("p").disabled(!menu.unlocked)
+                Button("Drucken …") { model.printBookings() }.keyboardShortcut("p").disabled(!menu.unlocked || !menu.prints)
             }
             CommandMenu("Gehe zu") {
                 Button("Zurück") { model.goBack() }.keyboardShortcut("[").disabled(!menu.unlocked)
@@ -145,10 +146,10 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
             return .terminateNow
         } catch {
             let alert = NSAlert()
-            alert.messageText = "Die letzten Änderungen konnten nicht gespeichert werden."
+            alert.messageText = loc("Die letzten Änderungen konnten nicht gespeichert werden.")
             alert.informativeText = error.localizedDescription
-            alert.addButton(withTitle: "Abbrechen")
-            alert.addButton(withTitle: "Trotzdem beenden")
+            alert.addButton(withTitle: loc("Abbrechen"))
+            alert.addButton(withTitle: loc("Trotzdem beenden"))
             return alert.runModal() == .alertFirstButtonReturn ? .terminateCancel : .terminateNow
         }
     }

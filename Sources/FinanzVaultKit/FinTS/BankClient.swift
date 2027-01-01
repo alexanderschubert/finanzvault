@@ -33,8 +33,8 @@ public struct BankLogin: Codable, Equatable, Sendable {
     public static func productProblem(_ text: String) -> String? {
         let number = cleanProduct(text)
         if number.isEmpty { return nil }
-        if number.count != productLength { return "Registrierungsnummern haben \(productLength) Zeichen, hier sind es \(number.count)." }
-        return number.allSatisfy(\.isHexDigit) ? nil : "Registrierungsnummern bestehen nur aus den Ziffern 0 bis 9 und den Buchstaben A bis F. Ist ein O statt einer 0 dabei?"
+        if number.count != productLength { return loc("Registrierungsnummern haben \(productLength) Zeichen, hier sind es \(number.count).") }
+        return number.allSatisfy(\.isHexDigit) ? nil : loc("Registrierungsnummern bestehen nur aus den Ziffern 0 bis 9 und den Buchstaben A bis F. Ist ein O statt einer 0 dabei?")
     }
 
     /// A new bank or user is a new customer system with its own TAN modes.
@@ -152,7 +152,7 @@ public actor BankClient {
         }
         if version(of: "HICAZS", in: [1]) != nil, allows("HKCAZ", account), let info = parameters.first(where: { $0.name == "HICAZS" && $0.version == 1 }) {
             let formats = info.group(4).dropFirst(3).map(\.text).filter { $0.contains("camt.052") }
-            guard !formats.isEmpty else { throw BankError.unsupported("Umsätze") }
+            guard !formats.isEmpty else { throw BankError.unsupported(loc("Umsätze")) }
             var out = BankStatement()
             try await pages("HKCAZ", 1, [address(account, international: true), formats.map(Wire.escape).joined(separator: ":"), "N"] + days) { reply in
                 for value in reply.all("HICAZ").flatMap({ $0.group(3) }) { if let data = value.data, !data.isEmpty { out = out + (try Camt.read(data)) } }
@@ -161,11 +161,11 @@ public actor BankClient {
             }
             return out
         }
-        throw BankError.unsupported("Umsätze")
+        throw BankError.unsupported(loc("Umsätze"))
     }
 
     private func cardStatement(of account: BankAccount, from: Date) async throws -> BankStatement {
-        guard let form = Self.cardForms.first(where: { can($0, account) }) else { throw BankError.unsupported("Kreditkartenumsätze") }
+        guard let form = Self.cardForms.first(where: { can($0, account) }) else { throw BankError.unsupported(loc("Kreditkartenumsätze")) }
         // The longest time back in days, and whether a period may be given at all.
         let rules = parameters.first { $0.name == form.parameter && $0.version == form.version }?.group(4).map(\.text) ?? []
         var start = from
@@ -180,7 +180,7 @@ public actor BankClient {
         // Without a period the bank sends everything it has.
         out.bookings.removeAll { $0.date < Day.calendar.startOfDay(for: from) }
         if out.pending.isEmpty, let cents = await openCardPayments(place, account) {
-            out.pending = [ImportedBooking(date: now(), payee: "Vorgemerkte Kartenzahlungen", purpose: "Summe laut Bank, ohne Einzelheiten", cents: -cents)]
+            out.pending = [ImportedBooking(date: now(), payee: loc("Vorgemerkte Kartenzahlungen"), purpose: loc("Summe laut Bank, ohne Einzelheiten"), cents: -cents)]
         }
         return out
     }
@@ -221,23 +221,31 @@ public actor BankClient {
         let forms = parameters.filter { $0.name == "HIEKAS" }.flatMap { $0.group(4).dropFirst(3).map(\.text) }.filter { !$0.isEmpty }
         let text: String
         if bankPDF, !mine {
-            text = "Deine Bank kann PDF-Auszüge an Programme liefern, für dieses Konto ist das aber nicht freigeschaltet. Bitte sie, den Geschäftsvorfall „HKEKP, elektronischer Kontoauszug“ zu aktivieren."
+            text = loc("Deine Bank kann PDF-Auszüge an Programme liefern, für dieses Konto ist das aber nicht freigeschaltet. Bitte sie, den Geschäftsvorfall „HKEKP, elektronischer Kontoauszug“ zu aktivieren.")
         } else if !forms.isEmpty || orders.contains("HKEKA") {
-            text = "Deine Bank liefert Auszüge an Programme nur als Datentext, nicht als PDF. Frage sie, ob sie „HKEKP, elektronischer Kontoauszug“ anbietet."
+            text = loc("Deine Bank liefert Auszüge an Programme nur als Datentext, nicht als PDF. Frage sie, ob sie „HKEKP, elektronischer Kontoauszug“ anbietet.")
         } else {
-            text = "Deine Bank bietet Programmen keine Kontoauszüge an."
+            text = loc("Deine Bank bietet Programmen keine Kontoauszüge an.")
         }
-        func yes(_ value: Bool) -> String { value ? "ja" : "nein" }
+        func yes(_ value: Bool) -> String { value ? loc("ja") : loc("nein") }
         let versions = parameters.filter { $0.name == "HIEKPS" }.map { "\($0.version)" }.sorted().joined(separator: ", ")
-        return text + "\n\nTechnisch: HKEKP Bank \(bankPDF ? "ja (Version \(versions))" : "nein"), Konto \(yes(mine)). HKEKA Bank \(forms.isEmpty ? "nein" : "ja (Format \(Set(forms).sorted().joined(separator: ", ")))"), Konto \(yes(orders.contains("HKEKA")))."
+        return text + loc("\n\nTechnisch: HKEKP Bank \(bankPDF ? loc("ja (Version \(versions))") : loc("nein")), Konto \(yes(mine)). HKEKA Bank \(forms.isEmpty ? loc("nein") : loc("ja (Format \(Set(forms).sorted().joined(separator: ", ")))")), Konto \(yes(orders.contains("HKEKA"))).")
+    }
+
+    /// The bank offers PDFs in general and only leaves them out in its list for this account.
+    /// Some banks answer all the same, so the person may ask with `asking`.
+    public func mayAskForDocuments(of account: BankAccount) -> Bool {
+        let orders = holder(account).map(Self.orders) ?? []
+        return !account.isCard && listsEverything && !orders.isEmpty && !orders.contains("HKEKP") && version(of: "HIEKPS", in: [2, 1]) != nil
     }
 
     /// The statements that wait at the bank. Some banks give out each one only
     /// once, so `save` must have stored it for good when it returns. Only then
-    /// the bank hears that it arrived.
-    public func documents(of account: BankAccount, save: @Sendable (BankDocument) async throws -> Void) async throws -> DocumentReport {
+    /// the bank hears that it arrived. `asking` sends the order although the
+    /// list of the account does not have it.
+    public func documents(of account: BankAccount, asking: Bool = false, save: @Sendable (BankDocument) async throws -> Void) async throws -> DocumentReport {
         let orders = holder(account).map(Self.orders) ?? []
-        func can(_ order: String) -> Bool { orders.isEmpty || orders.contains(order) || !listsEverything }
+        func can(_ order: String) -> Bool { asking || orders.isEmpty || orders.contains(order) || !listsEverything }
         let place = address(account, international: true)
         let form: (order: String, answer: String, version: Int, parts: [String])
         if let version = version(of: "HIEKPS", in: [2, 1]), can("HKEKP") {
@@ -247,7 +255,7 @@ public actor BankClient {
             parameters.contains { $0.name == "HIEKAS" && $0.version == v && $0.group(4).dropFirst(3).contains { $0.text == "3" } }
         }), can("HKEKA") {
             form = ("HKEKA", "HIEKA", version, [version == 3 ? address(account, international: false) : place, "3", "", ""])
-        } else { throw BankError.unsupported("Kontoauszüge als PDF") }
+        } else { throw BankError.unsupported(loc("Kontoauszüge als PDF")) }
 
         var report = DocumentReport(), seen: Set<String> = []
         // Banks send all at once, or the oldest one until it is confirmed.
@@ -256,6 +264,12 @@ public actor BankClient {
             wasApproved = false
             do {
                 try await pages(form.order, form.version, form.parts) { reply in
+                    if asking {
+                        for f in reply.feedback where !f.text.isEmpty {
+                            let text = "\(f.text) (\(f.code))"
+                            if !report.answers.contains(text) { report.answers.append(text) }
+                        }
+                    }
                     for part in reply.all(form.answer) {
                         guard let document = BankDocument(part) else { report.unreadable += 1; continue }
                         if seen.insert(StatementFile.hash(document.pdf)).inserted {
@@ -272,7 +286,7 @@ public actor BankClient {
             }
             for proof in receipts {
                 do {
-                    guard version(of: "HIQTGS", in: [1]) != nil else { throw BankError.unsupported("Empfangsbestätigungen") }
+                    guard version(of: "HIQTGS", in: [1]) != nil else { throw BankError.unsupported(loc("Empfangsbestätigungen")) }
                     _ = try await order(Segment(name: "HKQTG", version: 1, elements: [[.data(proof)]]))
                 } catch let error as BankError where !error.endsDialog { report.unconfirmed += 1 }
             }
@@ -284,7 +298,7 @@ public actor BankClient {
     }
 
     public func balance(of account: BankAccount) async throws -> BankBalance? {
-        guard let version = version(of: "HISALS", in: [7, 6, 5]), allows("HKSAL", account) else { throw BankError.unsupported("Den Kontostand") }
+        guard let version = version(of: "HISALS", in: [7, 6, 5]), allows("HKSAL", account) else { throw BankError.unsupported(loc("Den Kontostand")) }
         let reply = try await order(Segment("HKSAL", version, [address(account, international: version == 7), "N"]))
         guard let answer = reply.first("HISAL"), answer.text(4, 2) == "EUR", let cents = BankStatement.cents(answer.text(4, 1)) else { return nil }
         let day = answer.text(4, 3)

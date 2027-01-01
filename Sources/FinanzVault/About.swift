@@ -1,3 +1,4 @@
+import FinanzVaultKit
 import SwiftUI
 #if os(macOS)
 import AppKit
@@ -7,7 +8,7 @@ import AppKit
 enum AppFacts {
     static var version: String { Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? "–" }
 
-    static var label: String { version + (Variant.isDevelopment ? " Entwicklung" : "") }
+    static var label: String { version + (Variant.isDevelopment ? loc(" Entwicklung") : "") }
 
     /// The build number is the time of the build: 202612261759.
     static func built(_ number: String?) -> String? {
@@ -19,12 +20,12 @@ enum AppFacts {
     static var year: String { day.map { String($0.suffix(4)) } ?? "2026" }
 
     static let credits: [(title: String, text: String)] = [
-        ("Lizenz", "GNU General Public License, Version 3. Ohne Gewährleistung. Den Quellcode findest du auf github.com/alexanderschubert/finanzvault"),
-        ("Schrift für große Zahlen", "Plus Jakarta Sans, © 2020 The Plus Jakarta Sans Project Authors, SIL Open Font License 1.1"),
-        ("Symbole", "SF Symbols von Apple"),
-        ("Verbindung zur Bank", "FinTS 3.0, der offene Standard der deutschen Banken"),
-        ("PSD2, wenn du es einrichtest", "Enable Banking"),
-        ("Banken und Anbieter", "Namen gehören den jeweiligen Firmen. FinanzVault zeigt nur Kürzel, keine Logos."),
+        (loc("Lizenz"), loc("GNU General Public License, Version 3. Ohne Gewährleistung. Den Quellcode findest du auf github.com/alexanderschubert/finanzvault")),
+        (loc("Schrift für große Zahlen"), "Plus Jakarta Sans, © 2020 The Plus Jakarta Sans Project Authors, SIL Open Font License 1.1"),
+        (loc("Symbole"), loc("SF Symbols von Apple")),
+        (loc("Verbindung zur Bank"), loc("FinTS 3.0, der offene Standard der deutschen Banken")),
+        (loc("PSD2, wenn du es einrichtest"), "Enable Banking"),
+        (loc("Banken und Anbieter"), loc("Namen und Logos sind Marken der jeweiligen Firmen und dienen nur zum Erkennen. FinanzVault gehört zu keiner davon.")),
     ]
 }
 
@@ -77,7 +78,7 @@ struct AboutView: View {
                 Text("Version \(AppFacts.label)").fontWeight(.semibold).monospacedDigit().textSelection(.enabled)
             }
             Text("© \(AppFacts.year) FinanzVault\nFreie Software, GPLv3").foregroundStyle(.secondary)
-            Text((side == .trailing ? "Deine Daten liegen\nverschlüsselt bei dir." : "Deine Daten liegen verschlüsselt bei dir.") + (AppFacts.day.map { "\nStand vom \($0)" } ?? "")).foregroundStyle(.secondary).monospacedDigit()
+            Text((side == .trailing ? loc("Deine Daten liegen\nverschlüsselt bei dir.") : loc("Deine Daten liegen verschlüsselt bei dir.")) + (AppFacts.day.map { loc("\nStand vom \($0)") } ?? "")).foregroundStyle(.secondary).monospacedDigit()
         }
         .multilineTextAlignment(side == .trailing ? .trailing : .center)
         .fixedSize(horizontal: false, vertical: true)
@@ -212,7 +213,7 @@ enum AboutWindow {
     static func show() {
         if window == nil {
             let new = NSWindow(contentRect: .zero, styleMask: [.titled, .closable], backing: .buffered, defer: false)
-            new.title = "Über FinanzVault"
+            new.title = loc("Über FinanzVault")
             new.isReleasedWhenClosed = false
             let host = NSHostingView(rootView: AboutView { window?.close() }.themed().font(.app(.body)).noInitialFocus())
             new.contentView = host

@@ -7,14 +7,18 @@ import Foundation
 /// changed the same field, `mine` wins. An edit wins over a deletion.
 public enum SyncMerge {
     typealias Record = [String: Any]
-    private static let lists = ["accounts", "bookings", "categories", "posts", "loans", "extras", "recurring", "rules", "pending", "contracts"]
+    private static let lists = ["accounts", "bookings", "categories", "posts", "loans", "extras", "recurring", "rules", "pending", "contracts", "logos", "pointEntries"]
+    /// Newer than some versions that may still run on another device.
+    private static let late: Set = ["logos", "pointEntries"]
 
     /// `base` is the state both sides last had in common, nil when there is none.
     public static func merge(base: Data?, mine: Data, theirs: Data) throws -> Data {
         let old = try base.map(read) ?? [:], left = try read(mine), right = try read(theirs)
         var out = left
         for list in lists {
-            out[list] = join(records(old, list), records(left, list), records(right, list))
+            // A version from before these lists leaves them out. That is no wish to delete them.
+            func side(_ archive: Record) -> [String: Record] { records(late.contains(list) && archive[list] == nil ? old : archive, list) }
+            out[list] = join(records(old, list), side(left), side(right))
         }
         repair(&out, old: old, left: left, right: right)
         return try write(out)
@@ -90,6 +94,7 @@ public enum SyncMerge {
         out["recurring"] = Array(clean(records(out, "recurring"), "categoryID", categories).values.filter { accounts[text($0["accountID"]) ?? ""] != nil })
         out["rules"] = Array(clean(records(out, "rules"), "categoryID", categories).values)
         out["pending"] = Array(records(out, "pending").values.filter { accounts[text($0["accountID"]) ?? ""] != nil })
+        out["pointEntries"] = Array(records(out, "pointEntries").values.filter { accounts[text($0["accountID"]) ?? ""] != nil })
         let loans = clean(clean(records(out, "loans"), "categoryID", categories), "accountID", accounts)
         out["loans"] = Array(loans.values)
         out["contracts"] = Array(clean(clean(records(out, "contracts"), "categoryID", categories), "accountID", accounts).values)

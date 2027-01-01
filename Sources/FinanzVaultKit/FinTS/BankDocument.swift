@@ -40,4 +40,6 @@ public struct DocumentReport: Equatable, Sendable {
     public var unconfirmed = 0
     /// The bank wants another approval for more, so it stopped after one round.
     public var mayHaveMore = false
+    /// What the bank said, only after asking although the account does not list the order.
+    public var answers: [String] = []
 }

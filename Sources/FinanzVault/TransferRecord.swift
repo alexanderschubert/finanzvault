@@ -10,13 +10,13 @@ struct TransferRecord {
     private var payment: Payment { entry.payment }
     var kind: String {
         switch payment.kind {
-        case .now: "Überweisung"
-        case .instant: "Echtzeitüberweisung"
-        case .on: "Terminüberweisung"
-        case .standing: "Dauerauftrag"
+        case .now: loc("Überweisung")
+        case .instant: loc("Echtzeitüberweisung")
+        case .on: loc("Terminüberweisung")
+        case .standing: loc("Dauerauftrag")
         }
     }
-    var title: String { "\(kind) an \(payment.payee)" }
+    var title: String { loc("\(kind) an \(payment.payee)") }
     /// Like "2026-12-25 Überweisung an Vermieter.pdf".
     var file: String {
         let c = Day.calendar.dateComponents([.year, .month, .day], from: entry.date)
@@ -24,19 +24,19 @@ struct TransferRecord {
     }
 
     var lines: [(name: String, text: String)] {
-        var out = [("Empfänger", payment.payee), ("IBAN", IBAN.format(payment.iban))]
-        if let bank = BankList.code(iban: payment.iban).flatMap({ code in BankBook.shared.list?.banks.first { $0.code == code }?.name }) { out.append(("Bank", bank)) }
-        if !payment.purpose.isEmpty { out.append(("Verwendungszweck", payment.purpose)) }
-        out += [("Von Konto", account), ("IBAN", IBAN.format(entry.from))]
+        var out = [(loc("Empfänger"), payment.payee), ("IBAN", IBAN.format(payment.iban))]
+        if let bank = BankList.code(iban: payment.iban).flatMap({ code in BankBook.shared.list?.banks.first { $0.code == code }?.name }) { out.append((loc("Bank"), bank)) }
+        if !payment.purpose.isEmpty { out.append((loc("Verwendungszweck"), payment.purpose)) }
+        out += [(loc("Von Konto"), account), ("IBAN", IBAN.format(entry.from))]
         switch payment.kind {
-        case .now: out.append(("Ausführung", "Sofort"))
-        case .instant: out.append(("Ausführung", "Echtzeit"))
-        case .on(let day): out.append(("Ausführung", "Am \(Day.text(day))"))
+        case .now: out.append((loc("Ausführung"), loc("Sofort")))
+        case .instant: out.append((loc("Ausführung"), loc("Echtzeit")))
+        case .on(let day): out.append((loc("Ausführung"), loc("Am \(Day.text(day))")))
         case .standing(let order):
-            out += [("Wiederholen", order.rhythm.title), ("Zum ersten Mal", Day.text(order.first)), ("Endet", order.last.map { "Am \(Day.text($0))" } ?? "Nie")]
+            out += [(loc("Wiederholen"), order.rhythm.title), (loc("Zum ersten Mal"), Day.text(order.first)), (loc("Endet"), order.last.map { loc("Am \(Day.text($0))") } ?? loc("Nie"))]
         }
-        out.append(("Von der Bank angenommen", entry.date.formatted(.dateTime.day(.twoDigits).month(.twoDigits).year().hour().minute().locale(german)) + " Uhr"))
-        out.append(("Auftragsnummer", payment.id))
+        out.append((loc("Von der Bank angenommen"), entry.date.formatted(.dateTime.day(.twoDigits).month(.twoDigits).year().hour().minute().locale(germanDays)) + loc(" Uhr")))
+        out.append((loc("Auftragsnummer"), payment.id))
         return out
     }
 
@@ -92,7 +92,7 @@ struct RecordExport: Transferable {
 }
 
 extension AppModel {
-    static let needsPaperless = "Richte Paperless zuerst in den Einstellungen ein."
+    static let needsPaperless = loc("Richte Paperless zuerst in den Einstellungen ein.")
 
     func record(of entry: PaymentEntry) -> TransferRecord {
         TransferRecord(entry: entry, account: fetch(Account.self).first { IBAN.clean($0.iban) == entry.from }?.name ?? "")
@@ -110,9 +110,9 @@ extension AppModel {
         do {
             let job = try await paperless.upload(transfer: record.pdf(), title: record.title, day: entry.date, name: record.file, send: send)
             switch try await paperless.wait(for: job, pause: .seconds(PaperlessSafe.testSend == nil ? 2 : 0.01), send: send) {
-            case .done: PaymentLog.setFiled(entry.id); if phase == .unlocked { desk.load() }; return (true, "Die Überweisung ist jetzt in Paperless.")
-            case .duplicate: PaymentLog.setFiled(entry.id); if phase == .unlocked { desk.load() }; return (true, "Die Überweisung war schon in Paperless.")
-            case .working: return (false, "Angekommen, aber noch nicht fertig eingelesen. Schau in Paperless unter „Dateiaufgaben“ nach.")
+            case .done: PaymentLog.setFiled(entry.id); if phase == .unlocked { desk.load() }; return (true, loc("Die Überweisung ist jetzt in Paperless."))
+            case .duplicate: PaymentLog.setFiled(entry.id); if phase == .unlocked { desk.load() }; return (true, loc("Die Überweisung war schon in Paperless."))
+            case .working: return (false, loc("Angekommen, aber noch nicht fertig eingelesen. Schau in Paperless unter „Dateiaufgaben“ nach."))
             }
         } catch { return (false, error.localizedDescription) }
     }
@@ -130,10 +130,10 @@ struct RecordButtons: View {
 
     var body: some View {
         HStack(spacing: Space.sm) {
-            Button { model.printTransfer(entry) } label: { face("Drucken", "printer") }.help("Drucken oder als PDF sichern")
+            Button { model.printTransfer(entry) } label: { face(loc("Drucken"), "printer") }.help("Drucken oder als PDF sichern")
             #if os(iOS)
             let record = model.record(of: entry)
-            ShareLink(item: RecordExport(record: record, name: record.file), preview: SharePreview(record.title)) { face("Teilen", "square.and.arrow.up") }
+            ShareLink(item: RecordExport(record: record, name: record.file), preview: SharePreview(record.title)) { face(loc("Teilen"), "square.and.arrow.up") }
             #endif
             Button {
                 isSending = true
@@ -142,7 +142,7 @@ struct RecordButtons: View {
                     (isThere, isSending) = (result.isThere, false)
                     done(result)
                 }
-            } label: { face("An Paperless", "paperplane").opacity(isSending ? 0 : 1).overlay { if isSending { ProgressView().controlSize(.small) } } }
+            } label: { face(loc("An Paperless"), BankSymbol.archive).opacity(isSending ? 0 : 1).overlay { if isSending { ProgressView().controlSize(.small) } } }
                 .disabled(isSending || isThere).help(entry.filed == nil ? "An Paperless senden" : "Noch einmal an Paperless senden")
         }
         .buttonStyle(.bordered)

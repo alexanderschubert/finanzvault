@@ -65,9 +65,9 @@ enum PaymentLog {
         case keychain, account, notKept
         var errorDescription: String? {
             switch self {
-            case .keychain: "Der Schlüsselbund speichert gerade nichts. Ohne Vermerk sendet FinanzVault keine Überweisung, damit nichts doppelt geht."
-            case .notKept: "Der Schlüsselbund hat das nicht gespeichert. Versuche es noch einmal."
-            case .account: "Die Bank nennt dieses Konto nicht mehr. Rufe zuerst die Kontoumsätze ab."
+            case .keychain: loc("Der Schlüsselbund speichert gerade nichts. Ohne Vermerk sendet FinanzVault keine Überweisung, damit nichts doppelt geht.")
+            case .notKept: loc("Der Schlüsselbund hat das nicht gespeichert. Versuche es noch einmal.")
+            case .account: loc("Die Bank nennt dieses Konto nicht mehr. Rufe zuerst die Kontoumsätze ab.")
             }
         }
     }
@@ -145,10 +145,16 @@ final class PaymentRun {
         }
     }
 
+    /// The account that is open, when money can go out of it, else the first one.
+    func source(_ accounts: [Account], open: UUID?) -> String {
+        let all = sources(accounts)
+        return (all.first { $0.account.uid == open } ?? all.first)?.iban ?? ""
+    }
+
     func start(_ payment: Payment, from iban: String, pin: String) {
         guard task == nil, payment.problems.isEmpty else { return }
         (self.payment, problem, isMatch, isSending) = (payment, nil, false, false)
-        step = .working("Verbindung zur Bank …")
+        step = .working(loc("Verbindung zur Bank …"))
         // Holds on to itself: the end is noted even when the window is gone.
         task = Task {
             await run(payment, iban, pin)
@@ -170,7 +176,7 @@ final class PaymentRun {
     private func question(_ step: Step) async throws -> String {
         try Task.checkCancellation()
         self.step = step
-        defer { self.step = .working("Die Bank arbeitet …") }
+        defer { self.step = .working(loc("Die Bank arbeitet …")) }
         return try await withCheckedThrowingContinuation { answer = $0 }
     }
 
@@ -195,7 +201,7 @@ final class PaymentRun {
             access.offers = await BankAccess.offers(accounts, client)
             BankSafe.access = access
             guard let account = accounts.first(where: { $0.iban == iban }) else { throw PaymentLog.Problem.account }
-            step = .working("Der Auftrag geht an die Bank …")
+            step = .working(loc("Der Auftrag geht an die Bank …"))
             let receipt = try await client.transfer(payment, from: account, steps: steps)
             PaymentLog.set(payment.id, .sent)
             step = .done(receipt)
@@ -247,12 +253,19 @@ final class PaymentRun {
 
 extension AppModel {
     func pay() { if sheet == nil { sheet = .payment } }
+
+    /// Money can go out of a bank account, but not out of a card, a purse, or points.
+    var canPayHere: Bool {
+        guard let id = accountID else { return true }
+        guard let account = fetch(Account.self).first(where: { $0.uid == id }) else { return false }
+        return [AccountKind.giro.rawValue, AccountKind.savings.rawValue].contains(account.kind) && openWebAccount == nil
+    }
 }
 
 struct PayButton: View {
     @Environment(AppModel.self) private var model
     var body: some View {
-        Button { model.pay() } label: { Label("Überweisen", systemImage: "arrow.up.right.circle").toolLabel() }
+        Button { model.pay() } label: { Label("Überweisen", systemImage: BankSymbol.pay).toolLabel() }
             .help("Geld überweisen (⌥⌘U)")
     }
 }
@@ -307,7 +320,7 @@ struct PaymentSheet: View {
         page
         .noInitialFocus()
         .interactiveDismissDisabled()
-        .onAppear { if run.draft.from.isEmpty { run.draft.from = run.sources(accounts).first?.iban ?? "" }; fit() }
+        .onAppear { if run.draft.from.isEmpty { run.draft.from = run.source(accounts, open: model.accountID) }; fit() }
         .onChange(of: run.draft.from, fit)
         .onChange(of: run.draft.action, fit)
         .onDisappear { run.cancel() }
@@ -319,7 +332,7 @@ struct PaymentSheet: View {
 
     #if os(iOS)
     private var page: some View {
-        BankPage(title: isForm ? run.draft.action.rawValue : mark == nil ? title : "") {
+        BankPage(title: isForm ? loc(key: run.draft.action.rawValue) : mark == nil ? title : "") {
             if let mark {
                 Section {
                     VStack(spacing: Space.md) { mark; Text(title).font(.app(.title2).weight(.semibold)) }
@@ -337,34 +350,34 @@ struct PaymentSheet: View {
     /// The same fields as on the Mac, in the groups of a phone.
     @ViewBuilder private var form: some View {
         Section {
-            Picker("Von", selection: $run.draft.from) {
+            Picker(loc("Von"), selection: $run.draft.from) {
                 ForEach(run.sources(accounts), id: \.iban) { source in Text("\(source.account.name), \(Money.format(model.ledger.balance(of: source.account)))").tag(source.iban) }
             }
-            Picker("Aktion", selection: $run.draft.action) { ForEach(actions) { Text($0.rawValue).tag($0) } }
-        } footer: { if run.draft.action == .instant { note("Kommt in Sekunden an und lässt sich nicht zurückholen.") } }
+            Picker(loc("Aktion"), selection: $run.draft.action) { ForEach(actions) { Text(loc(key: $0.rawValue)).tag($0) } }
+        } footer: { if run.draft.action == .instant { note(loc("Kommt in Sekunden an und lässt sich nicht zurückholen.")) } }
         Section {
             HStack(spacing: Space.sm) {
-                Field("Empfänger", text: $run.draft.payee, prompt: Text("Name"))
+                Field(loc("Empfänger"), text: $run.draft.payee, prompt: Text("Name"))
                 star
                 known
             }
             Field("IBAN", text: $run.draft.iban, prompt: Text("DE…")).monospacedDigit()
             if let problem = ibanProblem { warning(problem) } else if let name = bankName { note(name) }
-            Field("Betrag in €", text: $run.draft.amount, prompt: Text("0,00")).monospacedDigit()
-            if !run.draft.amount.isEmpty, run.draft.payment.problems.contains(.amount) { warning("Das ist kein Betrag.") }
-            TextField("Verwendungszweck", text: $run.draft.purpose, prompt: Text("Verwendungszweck, freiwillig"), axis: .vertical).lineLimit(2...4)
+            Field(loc("Betrag in €"), text: $run.draft.amount, prompt: Text("0,00")).monospacedDigit()
+            if !run.draft.amount.isEmpty, run.draft.payment.problems.contains(.amount) { warning(loc("Das ist kein Betrag.")) }
+            TextField(loc("Verwendungszweck"), text: $run.draft.purpose, prompt: Text(loc("Verwendungszweck, freiwillig")), axis: .vertical).lineLimit(2...4)
         }
         Section {
             timing
             if let problem = run.offer.problem(with: run.draft.kind, at: .now) { warning(problem) }
-            if !run.approval.isEmpty { LabeledContent("Bestätigen mit") { Text(run.approval) } }
+            if !run.approval.isEmpty { LabeledContent(loc("Bestätigen mit")) { Text(run.approval) } }
         }
     }
     #else
     private var page: some View {
         VStack(alignment: .leading, spacing: 0) {
             if case .form = run.step, isUsable {
-                Text(run.draft.action.rawValue).font(.app(.headline)).frame(maxWidth: .infinity).padding(.top, Space.margin)
+                Text(loc(key: run.draft.action.rawValue)).font(.app(.headline)).frame(maxWidth: .infinity).padding(.top, Space.margin)
                 if !unclear.isEmpty { Form { open }.formStyle(.grouped).fitsContent(max: 200) }
                 SlipButtons(scan: scan, run: run).padding([.top, .horizontal], Space.margin)
                 form.padding(Space.margin)
@@ -384,14 +397,14 @@ struct PaymentSheet: View {
 
     private var title: String {
         switch run.step {
-        case .form, .working: "Überweisen"
-        case .review(let payment): isStanding(payment) ? "Dauerauftrag prüfen" : "Überweisung prüfen"
-        case .mode, .medium: "Freigabe wählen"
-        case .approve: "Freigabe nötig"
-        case .payee(let check): check.result == .unknown ? "Name nicht geprüft" : "Name passt nicht"
-        case .done(let receipt): receipt.hasArrived ? "Geld ist angekommen" : run.payment.map(isStanding) == true ? "Dauerauftrag angelegt" : "Überweisung angenommen"
-        case .unclear: "Ausgang unklar"
-        case .refused: run.payment.map(isStanding) == true ? "Dauerauftrag nicht angelegt" : "Nicht überwiesen"
+        case .form, .working: loc("Überweisen")
+        case .review(let payment): isStanding(payment) ? loc("Dauerauftrag prüfen") : loc("Überweisung prüfen")
+        case .mode, .medium: loc("Freigabe wählen")
+        case .approve: loc("Freigabe nötig")
+        case .payee(let check): check.result == .unknown ? loc("Name nicht geprüft") : loc("Name passt nicht")
+        case .done(let receipt): receipt.hasArrived ? loc("Geld ist angekommen") : run.payment.map(isStanding) == true ? loc("Dauerauftrag angelegt") : loc("Überweisung angenommen")
+        case .unclear: loc("Ausgang unklar")
+        case .refused: run.payment.map(isStanding) == true ? loc("Dauerauftrag nicht angelegt") : loc("Nicht überwiesen")
         }
     }
 
@@ -411,19 +424,19 @@ struct PaymentSheet: View {
         case .review(let payment): review(payment)
         case .working(let text): Section { HStack(spacing: Space.md) { ProgressView().controlSize(.small); Text(text) } }
         case .mode(let modes): Section { ForEach(modes) { mode in Button(mode.name) { run.reply("\(mode.id)") } } }
-        case .medium(let names): Section { ForEach(names, id: \.self) { name in Button(name) { run.reply(name) } } } footer: { note("Auf welchem Gerät gibst du frei?") }
+        case .medium(let names): Section { ForEach(names, id: \.self) { name in Button(name) { run.reply(name) } } } footer: { note(loc("Auf welchem Gerät gibst du frei?")) }
         case .approve(let challenge):
             if run.isSending, let payment = run.payment {
                 Section {
                     summary(payment)
                     if run.isMatch { Label("Name und IBAN passen zusammen", systemImage: "checkmark.circle").foregroundStyle(.secondary) }
-                } footer: { note("Vergleiche Betrag und IBAN mit der Anzeige in der App deiner Bank.") }
+                } footer: { note(loc("Vergleiche Betrag und IBAN mit der Anzeige in der App deiner Bank.")) }
             }
-            ApprovalSection(challenge: challenge, typed: $typed, hint: run.isSending ? "Gib die Überweisung in der App deiner Bank frei. \(ApprovalSection.back)" : "Zuerst gibst du die Anmeldung frei, danach die Überweisung. \(ApprovalSection.back)")
+            ApprovalSection(challenge: challenge, typed: $typed, hint: run.isSending ? loc("Gib die Überweisung in der App deiner Bank frei. \(ApprovalSection.back)") : loc("Zuerst gibst du die Anmeldung frei, danach die Überweisung. \(ApprovalSection.back)"))
         case .payee(let check): payee(check)
         case .done(let receipt): done(receipt)
         case .refused(let reason):
-            Section { Text(reason).fixedSize(horizontal: false, vertical: true).textSelection(.enabled) } footer: { note("Es ist kein Geld geflossen.") }
+            Section { Text(reason).fixedSize(horizontal: false, vertical: true).textSelection(.enabled) } footer: { note(loc("Es ist kein Geld geflossen.")) }
             if let payment = run.payment { Section { summary(payment) } }
         case .unclear(let reason):
             if let payment = run.payment { Section { summary(payment) } }
@@ -431,7 +444,7 @@ struct PaymentSheet: View {
                 warning(reason)
                 Text("Die Überweisung kann ausgeführt sein oder nicht. Sieh im Online-Banking nach, bevor du sie noch einmal sendest. Wartet in der App deiner Bank noch eine Freigabe, lehne sie dort ab.")
                     .fixedSize(horizontal: false, vertical: true)
-            } footer: { note("FinanzVault merkt sich das und zeigt es beim nächsten Überweisen.") }
+            } footer: { note(loc("FinanzVault merkt sich das und zeigt es beim nächsten Überweisen.")) }
         }
     }
 
@@ -477,8 +490,8 @@ struct PaymentSheet: View {
                 ForEach(run.sources(accounts), id: \.iban) { source in Text("\(source.account.name), \(Money.format(model.ledger.balance(of: source.account)))").tag(source.iban) }
             }
             .buttonSizing(.flexible)
-            Picker("Aktion", selection: $run.draft.action) { ForEach(actions) { Text($0.rawValue).tag($0) } }.buttonSizing(.flexible)
-            if run.draft.action == .instant { note("Kommt in Sekunden an und lässt sich nicht zurückholen.") }
+            Picker("Aktion", selection: $run.draft.action) { ForEach(actions) { Text(loc(key: $0.rawValue)).tag($0) } }.buttonSizing(.flexible)
+            if run.draft.action == .instant { note(loc("Kommt in Sekunden an und lässt sich nicht zurückholen.")) }
             Spacer().frame(height: Space.sm)
             LabeledContent("Empfänger") {
                 HStack(spacing: Space.sm) {
@@ -496,7 +509,7 @@ struct PaymentSheet: View {
                     Text("€").font(.app(.title2)).foregroundStyle(.secondary)
                 }
             }
-            if !run.draft.amount.isEmpty, run.draft.payment.problems.contains(.amount) { warning("Das ist kein Betrag.") }
+            if !run.draft.amount.isEmpty, run.draft.payment.problems.contains(.amount) { warning(loc("Das ist kein Betrag.")) }
             TextField("Verwendungszweck", text: $run.draft.purpose, prompt: Text("Freiwillig, höchstens 140 Zeichen"), axis: .vertical).lineLimit(3, reservesSpace: true)
             Spacer().frame(height: Space.sm)
             timing
@@ -528,7 +541,7 @@ struct PaymentSheet: View {
             Picker("Wiederholen", selection: $run.draft.rhythm) { ForEach(run.offer.rhythms, id: \.self) { Text($0.title).tag($0) } }.buttonSizing(.flexible)
             Picker("Endet", selection: $run.draft.ends) { Text("Nie").tag(false); Text("Am").tag(true) }.twoChoices()
             if run.draft.ends { DatePicker("Zum letzten Mal", selection: $run.draft.last, in: run.draft.date..., displayedComponents: .date) }
-            note("Deine Bank führt ihn aus, auch wenn FinanzVault nicht läuft. Ändern oder löschen kannst du ihn im Online-Banking.")
+            note(loc("Deine Bank führt ihn aus, auch wenn FinanzVault nicht läuft. Ändern oder löschen kannst du ihn im Online-Banking."))
         }
     }
 
@@ -615,9 +628,9 @@ struct PaymentSheet: View {
         let iban = IBAN.clean(run.draft.iban)
         // Not while typing: a German number has 22 characters.
         guard iban.count >= (iban.hasPrefix("DE") ? 22 : 15) else { return nil }
-        if iban == run.draft.from { return "Das ist das Konto, von dem du überweist." }
-        if run.draft.payment.problems.contains(.iban) { return iban.hasPrefix("DE") || iban.count > 20 ? "Die IBAN stimmt nicht. Ist eine Ziffer falsch oder vertauscht?" : nil }
-        return run.draft.payment.problems.contains(.country) ? "In dieses Land kann FinanzVault noch nicht überweisen." : nil
+        if iban == run.draft.from { return loc("Das ist das Konto, von dem du überweist.") }
+        if run.draft.payment.problems.contains(.iban) { return iban.hasPrefix("DE") || iban.count > 20 ? loc("Die IBAN stimmt nicht. Ist eine Ziffer falsch oder vertauscht?") : nil }
+        return run.draft.payment.problems.contains(.country) ? loc("In dieses Land kann FinanzVault noch nicht überweisen.") : nil
     }
 
     private var bankName: String? {
@@ -636,12 +649,12 @@ struct PaymentSheet: View {
         if !payment.purpose.isEmpty { LabeledContent("Verwendungszweck", value: payment.purpose) }
         switch payment.kind {
         case .now: EmptyView()
-        case .instant: LabeledContent("Ausführung", value: "Echtzeit")
-        case .on(let date): LabeledContent("Ausführung", value: "Am \(Day.text(date))")
+        case .instant: LabeledContent("Ausführung", value: loc("Echtzeit"))
+        case .on(let date): LabeledContent("Ausführung", value: loc("Am \(Day.text(date))"))
         case .standing(let order):
             LabeledContent("Wiederholen", value: order.rhythm.title)
             LabeledContent("Zum ersten Mal", value: Day.text(order.first))
-            LabeledContent("Endet", value: order.last.map { "Am \(Day.text($0))" } ?? "Nie")
+            LabeledContent("Endet", value: order.last.map { loc("Am \(Day.text($0))") } ?? loc("Nie"))
         }
     }
 
@@ -651,27 +664,27 @@ struct PaymentSheet: View {
             summary(payment)
             if let source {
                 LabeledContent("Von", value: source.name)
-                if payment.kind == .now || payment.kind == .instant, model.ledger.balance(of: source) < payment.cents { warning("Der Betrag ist höher als der Kontostand in FinanzVault.") }
+                if payment.kind == .now || payment.kind == .instant, model.ledger.balance(of: source) < payment.cents { warning(loc("Der Betrag ist höher als der Kontostand in FinanzVault.")) }
             }
-        } footer: { note("So geht der Text an die Bank. Umlaute und einige Zeichen werden ersetzt, weil nicht jede Bank sie annimmt.") }
+        } footer: { note(loc("So geht der Text an die Bank. Umlaute und einige Zeichen werden ersetzt, weil nicht jede Bank sie annimmt.")) }
         if let twin = PaymentLog.twin(of: payment) {
             Section {
-                warning(twin.state == .sent ? "Denselben Betrag hast du am \(Day.text(twin.date)) schon an diese IBAN überwiesen."
-                        : "Denselben Betrag an diese IBAN wolltest du am \(Day.text(twin.date)) schon überweisen. Ob es geklappt hat, ist unklar. Sieh zuerst im Online-Banking nach.")
+                warning(twin.state == .sent ? loc("Denselben Betrag hast du am \(Day.text(twin.date)) schon an diese IBAN überwiesen.")
+                        : loc("Denselben Betrag an diese IBAN wolltest du am \(Day.text(twin.date)) schon überweisen. Ob es geklappt hat, ist unklar. Sieh zuerst im Online-Banking nach."))
                 Toggle("Trotzdem noch einmal überweisen", isOn: $isSecondOne)
             }
         }
         Section {
             SecureField("PIN", text: $pin, prompt: Text("Online-Banking-PIN"))
-        } footer: { note(payment.kind == .instant ? "Nach deiner Freigabe ist das Geld in Sekunden weg und lässt sich nicht zurückholen." : "Danach gibst du den Auftrag in der App deiner Bank frei.") }
+        } footer: { note(payment.kind == .instant ? loc("Nach deiner Freigabe ist das Geld in Sekunden weg und lässt sich nicht zurückholen.") : loc("Danach gibst du den Auftrag in der App deiner Bank frei.")) }
     }
 
     @ViewBuilder private func payee(_ check: PayeeCheck) -> some View {
         Section {
             switch check.result {
-            case .close: warning("Der Name ist ähnlich, passt aber nicht genau zur IBAN.")
-            case .unknown: warning("Die Bank konnte nicht prüfen, ob Name und IBAN zusammenpassen.")
-            default: warning("Der Name gehört nicht zu dieser IBAN. Das kann ein Betrugsversuch sein.")
+            case .close: warning(loc("Der Name ist ähnlich, passt aber nicht genau zur IBAN."))
+            case .unknown: warning(loc("Die Bank konnte nicht prüfen, ob Name und IBAN zusammenpassen."))
+            default: warning(loc("Der Name gehört nicht zu dieser IBAN. Das kann ein Betrugsversuch sein."))
             }
             if let payment = run.payment {
                 LabeledContent("Eingegeben", value: payment.payee)
@@ -688,9 +701,9 @@ struct PaymentSheet: View {
 
     private var after: String {
         switch run.payment?.kind {
-        case .on(let date): "Die Bank bucht am \(Day.text(date)). Absagen kannst du vorher im Online-Banking."
-        case .standing: "Ändern oder löschen kannst du ihn im Online-Banking."
-        default: "Bis zum nächsten Abruf steht die Überweisung unter „Vorgemerkt“."
+        case .on(let date): loc("Die Bank bucht am \(Day.text(date)). Absagen kannst du vorher im Online-Banking.")
+        case .standing: loc("Ändern oder löschen kannst du ihn im Online-Banking.")
+        default: loc("Bis zum nächsten Abruf steht die Überweisung unter „Vorgemerkt“.")
         }
     }
 

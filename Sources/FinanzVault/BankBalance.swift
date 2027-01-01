@@ -7,14 +7,14 @@ import SwiftData
 // and what is booked on a later day still counts until the next fetch.
 
 extension Account {
-    /// A payment service works out its own credit (`settleWallets`), points and cash have no bank.
-    var takesBankBalance: Bool { !isPoints && kind != AccountKind.cash.rawValue && !isWallet }
+    /// Points and cash have no bank. PayPal tells its credit on its page.
+    var takesBankBalance: Bool { !isPoints && kind != AccountKind.cash.rawValue }
 
     /// "Stand der Bank vom 28.12.2026, 10:14", nil when the balance is only added up here.
     @MainActor var bankText: String? {
         guard let day = bankDay, takesBankBalance else { return nil }
         let isWhole = Day.calendar.startOfDay(for: day) == day
-        return "Stand der Bank vom \(Day.text(day))" + (isWhole ? "" : ", \(day.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits).locale(german)))")
+        return (isWallet ? loc("Guthaben vom \(Day.text(day))") : loc("Stand der Bank vom \(Day.text(day))")) + (isWhole ? "" : ", \(day.formatted(.dateTime.hour(.twoDigits(amPM: .omitted)).minute(.twoDigits).locale(german)))")
     }
 }
 
@@ -36,7 +36,8 @@ extension AppModel {
 
     /// For versions before 4.5, which only know the opening balance.
     private func fitOpening(_ account: Account) {
-        guard let day = account.bankDay else { return }
+        // PayPal: `settleWallets` starts from the opening balance to see what the credit covered. It has to stay.
+        guard let day = account.bankDay, !account.isWallet else { return }
         let id = account.uid, limit = Day.calendar.date(byAdding: .day, value: 1, to: Day.calendar.startOfDay(for: day))!
         let own = (try? context.fetch(FetchDescriptor<Booking>(predicate: #Predicate { $0.accountID == id && $0.date < limit }))) ?? []
         account.openingCents = account.bankCents - own.reduce(0) { $0 + $1.cents }

@@ -7,6 +7,26 @@ struct StatementGroup: Identifiable {
     let title: String
     let account: Account?
     let items: [StatementInfo]
+    /// Statements first, then other letters of the bank.
+    var parts: [Part] {
+        let split = Dictionary(grouping: items, by: \.isNotice)
+        return [false, true].compactMap { kind in split[kind].map { Part(id: id + (kind ? ".notices" : ""), isNotice: kind, items: $0) } }
+    }
+    struct Part: Identifiable {
+        let id: String, isNotice: Bool, items: [StatementInfo]
+        var title: String { isNotice ? loc("Mitteilungen") : loc("Kontoauszüge") }
+    }
+    /// Without the split, for one part of it.
+    func only(_ part: Part) -> StatementGroup { StatementGroup(id: part.id, title: title, account: account, items: part.items) }
+
+    /// "3 Auszüge, 2 Mitteilungen"
+    static func count(_ items: [StatementInfo]) -> String {
+        let notices = items.count(where: \.isNotice), statements = items.count - notices
+        var out: [String] = []
+        if statements > 0 || notices == 0 { out.append(statements == 1 ? loc("1 Auszug") : loc("\(statements) Auszüge")) }
+        if notices > 0 { out.append(notices == 1 ? loc("1 Mitteilung") : loc("\(notices) Mitteilungen")) }
+        return out.joined(separator: ", ")
+    }
 
     /// In the order of the accounts. Deleted accounts keep their name and come after them, statements without one last.
     static func make(_ list: [StatementInfo], accounts: [Account]) -> [StatementGroup] {
@@ -21,7 +41,7 @@ struct StatementGroup: Identifiable {
             let rank = items[0].account.flatMap { ranks[$0] }, account = rank.map { accounts[$0] }
             let name = account?.name ?? items[0].accountName
             let sorted = items.sorted { a, b in a.day == b.day ? (a.number ?? 0) > (b.number ?? 0) : a.day > b.day }
-            out.append((rank ?? (name.isEmpty ? .max : .max - 1), StatementGroup(id: key, title: name.isEmpty ? "Ohne Konto" : name, account: account, items: sorted)))
+            out.append((rank ?? (name.isEmpty ? .max : .max - 1), StatementGroup(id: key, title: name.isEmpty ? loc("Ohne Konto") : name, account: account, items: sorted)))
         }
         out.sort { a, b in a.rank == b.rank ? a.group.title.localizedStandardCompare(b.group.title) == .orderedAscending : a.rank < b.rank }
         return out.map(\.group)

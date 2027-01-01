@@ -14,7 +14,7 @@ enum StatementPlace {
 
     static var folder: URL? {
         guard isOn, let file = SyncFile.testURL ?? SyncPlace.url else { return nil }
-        return file.deletingLastPathComponent().appending(path: "Kontoauszüge")
+        return file.deletingLastPathComponent().appending(path: loc("Kontoauszüge"))
     }
 }
 

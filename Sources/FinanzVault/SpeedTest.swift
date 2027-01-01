@@ -1,6 +1,6 @@
+import FinanzVaultKit
 #if os(macOS)
 import AppKit
-import FinanzVaultKit
 
 /// Measures how long the main thread works after each click in the sidebar,
 /// with years of made-up bookings: tools/speed.sh
@@ -76,7 +76,7 @@ enum SpeedTest {
 
     private static func seed(_ model: AppModel) {
         SeedData.insert(into: model)
-        for i in 1...5 { model.context.insert(Account(name: "Konto \(i)", bank: "Bank", kind: .giro, openingCents: 10_000)) }
+        for i in 1...5 { model.context.insert(Account(name: loc("Konto \(i)"), bank: loc("Bank"), kind: .giro, openingCents: 10_000)) }
         for i in 1...30 {
             let new = SpendCategory(name: "Kategorie \(i)", symbol: "tag", colorSlot: i % CategoryColor.count, budgetCents: i % 3 == 0 ? 20_000 : 0)
             if i % 10 == 0 { new.isTotalBudget = true }

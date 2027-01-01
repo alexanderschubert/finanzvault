@@ -21,6 +21,8 @@ struct BankAccess: Codable, Equatable {
     var atStart: Bool?
     /// Which transfers each account can do, by its IBAN. nil until the bank was asked.
     var offers: [String: PaymentOffer]?
+    /// Accounts whose statements came although the bank does not list the order for them.
+    var asksForStatements: Set<String>?
 
     static func offers(_ accounts: [BankAccount], _ client: BankClient) async -> [String: PaymentOffer] {
         var new: [String: PaymentOffer] = [:]
@@ -33,7 +35,7 @@ struct BankAccess: Codable, Equatable {
         var new = new
         if (new.address, new.bankCode, new.user) != (login.address, login.bankCode, login.user) {
             new.forget()
-            (links, keepsPIN, offers) = ([:], false, nil)
+            (links, keepsPIN, offers, asksForStatements) = ([:], false, nil, nil)
             BankSafe.pin = nil
         }
         login = new
@@ -138,6 +140,8 @@ struct StatementResult: Identifiable {
     let id: String, name: String
     var fresh = 0, known = 0
     var notes: [String] = []
+    /// The bank does not list the order for this account, but it can be asked all the same.
+    var mayAsk = false
 }
 
 /// One fetch, from the PIN to the preview. Nothing is saved before `take`.
@@ -159,6 +163,10 @@ final class BankRun {
     @ObservationIgnored var isAutomatic = false
     /// Fetches statements as PDF instead of bookings.
     var wantsStatements = false
+    /// Ask for the statements of this account only, although the bank does not list the order for it.
+    private(set) var asking: String?
+    /// What the other accounts brought before asking.
+    @ObservationIgnored private var earlier: [StatementResult] = []
     /// Fetches standing orders and dated transfers.
     var wantsPlanned = false
     private(set) var isOver = false
@@ -198,13 +206,20 @@ final class BankRun {
     func start(pin: String, keep: Bool) {
         guard task == nil else { return }
         problem = nil
-        step = .working("Verbindung zur Bank …")
+        step = .working(loc("Verbindung zur Bank …"))
         if !wantsStatements, !wantsPlanned { showsFetching(Set(access.links.values.compactMap(\.account))) }
         task = Task { [weak self] in
             await self?.run(pin: pin, keep: keep)
             self?.showsFetching([])
             self?.task = nil
         }
+    }
+
+    /// Asks once for the statements of one account. Needs the PIN again when it is not kept.
+    func ask(for result: StatementResult) {
+        guard task == nil, case .statements(let results) = step else { return }
+        (asking, earlier, problem) = (result.id, results, nil)
+        if access.keepsPIN, let pin = BankSafe.pin { start(pin: pin, keep: true) } else { step = .pin }
     }
 
     /// Closing the window or locking the app ends everything.
@@ -229,7 +244,7 @@ final class BankRun {
     private func question(_ step: Step) async throws -> String {
         try Task.checkCancellation()
         self.step = step
-        defer { self.step = .working("Verbindung zur Bank …") }
+        defer { self.step = .working(loc("Verbindung zur Bank …")) }
         return try await withCheckedThrowingContinuation { answer = $0 }
     }
 
@@ -274,22 +289,26 @@ final class BankRun {
                 let results = try await statements(accounts, client)
                 await client.close()
                 try Task.checkCancellation()
-                step = .statements(results)
+                step = .statements(asking == nil ? results : earlier.map { old in results.first { $0.id == old.id } ?? old })
+                (asking, earlier) = (nil, [])
                 return
             }
-            step = .working("Konten werden gelesen …")
+            step = .working(loc("Konten werden gelesen …"))
             try await link(accounts)
             try Task.checkCancellation()
             var results: [BankResult] = []
             var open = Set(choices.values.compactMap { if case .existing(let id) = $0 { id } else { nil } })
             showsFetching(open)
+            var elsewhere: [(BankAccount, Account)] = []
             for account in accounts {
                 guard let choice = choices[account.id], choice != .skip else { continue }
-                step = .working("\(Self.name(account)) wird abgerufen …")
+                if case .existing(let id) = choice, let own = model?.fetch(Account.self).first(where: { $0.uid == id }), model?.usesPSD2(own) == true { elsewhere.append((account, own)); continue }
+                step = .working(loc("\(Self.name(account)) wird abgerufen …"))
                 results.append(try await fetch(account, choice, client))
                 try Task.checkCancellation()
                 if case .existing(let id) = choice { open.remove(id); showsFetching(open) }
             }
+            if results.isEmpty { results = elsewhere.map { BankResult(account: $0, target: $1.uid, name: $1.name, notes: [loc("Dieses Konto rufst du über PSD2 ab.")]) } }
             await client.close()
             try Task.checkCancellation()
             // An account the bank has no transactions for does not keep the window open every time.
@@ -313,11 +332,11 @@ final class BankRun {
     private func planned(_ accounts: [BankAccount], _ client: BankClient) async throws {
         var orders: [PlannedOrder] = [], done: Set<String> = [], problem: (any Error)?
         for account in accounts where !account.isCard && access.links[account.id]?.account != nil {
-            step = .working("Geplante Zahlungen für \(Self.name(account)) …")
+            step = .working(loc("Geplante Zahlungen für \(Self.name(account)) …"))
             do { orders += try await client.planned(of: account); done.insert(account.iban) } catch let error as BankError where error.isAboutOneAccount { problem = error }
         }
         try Task.checkCancellation()
-        guard !done.isEmpty else { throw problem ?? BankError.unsupported("Geplante Zahlungen") }
+        guard !done.isEmpty else { throw problem ?? BankError.unsupported(loc("Geplante Zahlungen")) }
         try model?.desk.replace(orders, of: done)
     }
 
@@ -329,26 +348,50 @@ final class BankRun {
         model.openStatements()
         let ours = model.fetch(Account.self)
         var results: [StatementResult] = [], new: [UUID] = []
-        for account in accounts where !account.isCard {
+        for account in accounts where !account.isCard && (asking == nil || asking == account.id) {
             // "Nicht abrufen" counts here, too.
             if let link = access.links[account.id], link.account == nil { continue }
             let own = ours.first { $0.uid == access.links[account.id]?.account } ?? ours.first { !$0.iban.isEmpty && IBAN.clean($0.iban) == account.iban }
             let id = own?.uid, name = own?.name ?? Self.name(account)
             var result = StatementResult(id: account.id, name: name)
-            step = .working("Kontoauszüge für \(name) …")
+            step = .working(loc("Kontoauszüge für \(name) …"))
+            let asks = asking != nil || access.asksForStatements?.contains(account.id) == true
             do {
-                let report = try await client.documents(of: account) { [weak self] document in
+                let report = try await client.documents(of: account, asking: asks) { [weak self] document in
                     guard let item = try await self?.keep(document, id, name) else { return }
                     await MainActor.run { new.append(item) }
                 }
                 result.fresh = new.count - results.map(\.fresh).reduce(0, +)
                 result.known = report.received - result.fresh
-                if report.unreadable > 0 { result.notes.append("\(report.unreadable) Antworten waren kein PDF und wurden der Bank nicht bestätigt.") }
-                if report.unconfirmed > 0 { result.notes.append("Gespeichert, aber die Bank hat die Empfangsbestätigung nicht angenommen.") }
-                if report.mayHaveMore { result.notes.append("Vielleicht gibt es noch mehr. Rufe noch einmal ab, die Bank will dafür eine neue Freigabe.") }
+                if report.unreadable > 0 { result.notes.append(loc("\(report.unreadable) Antworten waren kein PDF und wurden der Bank nicht bestätigt.")) }
+                if report.unconfirmed > 0 { result.notes.append(loc("Gespeichert, aber die Bank hat die Empfangsbestätigung nicht angenommen.")) }
+                if asking != nil {
+                    if report.received > 0 {
+                        // It works, so the next fetch asks right away.
+                        access.asksForStatements = (access.asksForStatements ?? []).union([account.id])
+                        BankSafe.access = access
+                        result.notes.append(loc("Es klappt: FinanzVault fragt für dieses Konto ab jetzt immer direkt an."))
+                    } else {
+                        result.notes.append(loc("Die Bank hat keinen Auszug geschickt.") + (report.answers.isEmpty ? "" : loc(" Ihre Antwort:\n") + report.answers.joined(separator: "\n")))
+                    }
+                }
+                if report.mayHaveMore { result.notes.append(loc("Vielleicht gibt es noch mehr. Rufe noch einmal ab, die Bank will dafür eine neue Freigabe.")) }
+            } catch let error as BankError where asks && error.isRefusal {
+                // Only one account was asked, so an ended conversation harms nothing. When it worked
+                // before, stop asking, or this account would end every later fetch.
+                if asking == nil {
+                    access.asksForStatements?.remove(account.id)
+                    BankSafe.access = access
+                    if error.endsDialog { throw error }
+                }
+                result.fresh = new.count - results.map(\.fresh).reduce(0, +)
+                result.notes.append(loc("Die Bank lehnt die Anfrage ab. Ihre Antwort:\n") + error.localizedDescription)
             } catch let error as BankError where error.isAboutOneAccount {
                 result.fresh = new.count - results.map(\.fresh).reduce(0, +)
-                if case .unsupported = error { result.notes.append(await client.documentAdvice(for: account)) } else { result.notes.append(error.localizedDescription) }
+                if case .unsupported = error {
+                    result.notes.append(await client.documentAdvice(for: account))
+                    result.mayAsk = await client.mayAskForDocuments(of: account)
+                } else { result.notes.append(error.localizedDescription) }
             }
             results.append(result)
         }
@@ -385,7 +428,7 @@ final class BankRun {
     @ObservationIgnored private var originals: [String: String] = [:]
 
     static func name(_ a: BankAccount) -> String {
-        if a.isCard { return a.product.isEmpty ? "Kreditkarte" : a.product }
+        if a.isCard { return a.product.isEmpty ? loc("Kreditkarte") : a.product }
         return a.product.isEmpty ? (a.iban.isEmpty ? a.number : IBAN.format(a.iban)) : a.product
     }
 
@@ -452,15 +495,15 @@ final class BankRun {
         let from = Day.calendar.date(byAdding: .day, value: last == nil ? -90 : -14, to: last ?? .now) ?? .now
         do {
             let statement = try await client.statement(of: account, from: from)
-            result.fresh = BankMatch.fresh(statement.bookings, known: target.map(model.knownBookings) ?? [])
+            result.fresh = BankMatch.fresh(statement.bookings, known: target.map(model.knownBookings) ?? [], fromTwoSources: own.flatMap(model.psd2Connection) != nil)
             result.all = statement.bookings
             result.skipped = statement.bookings.count - result.fresh.count
             result.pending = statement.pending
             result.isFetched = true
-            if statement.foreign > 0 { result.notes.append("\(statement.foreign) in Fremdwährung übersprungen") }
-            if statement.unreadable > 0 { result.notes.append("\(statement.unreadable) nicht lesbar") }
+            if statement.foreign > 0 { result.notes.append(loc("\(statement.foreign) in Fremdwährung übersprungen")) }
+            if statement.unreadable > 0 { result.notes.append(loc("\(statement.unreadable) nicht lesbar")) }
             result.bank = statement.balance
-            if !statement.addsUp { result.notes.append("Umsätze und Salden der Bank passen nicht zusammen. Bitte prüfen.") }
+            if !statement.addsUp { result.notes.append(loc("Umsätze und Salden der Bank passen nicht zusammen. Bitte prüfen.")) }
         } catch let error as BankError where error.isAboutOneAccount || account.isCard && !error.concernsAccess {
             // Cards come last. Whatever goes wrong with them, the accounts before are fine.
             result.notes.append(error.localizedDescription)
@@ -469,7 +512,7 @@ final class BankRun {
         if !account.isCard { do {
             result.bank = try await client.balance(of: account)?.cents
         } catch let error as BankError where error.isAboutOneAccount {
-            result.notes.append("Kein Kontostand: \(error.localizedDescription)")
+            result.notes.append(loc("Kein Kontostand: \(error.localizedDescription)"))
         } }
         result.ours = own.map { balance($0, adding: result.fresh, model) } ?? result.bank
         // Without a history there is nothing to compare.
@@ -513,7 +556,7 @@ final class BankRun {
         if results.contains(where: { !$0.removing.isEmpty }) {
             do { try model.persist(); try Store.keepCopy("Vor Angleichen") } catch {
                 mayRemove = false
-                model.message = "Nichts wurde entfernt, weil sich keine Kopie sichern ließ: \(error.localizedDescription)"
+                model.message = loc("Nichts wurde entfernt, weil sich keine Kopie sichern ließ: \(error.localizedDescription)")
             }
         }
         var places: [UUID] = []
@@ -559,9 +602,26 @@ extension AppModel {
             if sheet == nil { sheet = .openBanking(.fetch(connection.id)) }
             return
         }
+        if case .account(let id) = place {
+            #if os(macOS)
+            if fetch(Account.self).contains(where: { $0.uid == id && $0.isPoints }) { return refreshPayback() }
+            #endif
+        } else { return refreshAll() }
         guard let account = openWebAccount else { return openBank() }
         guard sheet == nil else { return }
         openWebSite(account)
+    }
+
+    /// Every account on its own way.
+    func refreshAll() {
+        #if os(macOS)
+        // The points come without a window, beside the others.
+        if PaybackState.saved.isOn, !PaybackState.saved.needsPerson, !Store.isOverridden || BankSite.testPayback != nil { fetchPayback() }
+        fetchEverything()
+        #else
+        // First what the Mac already fetched: an open window holds back the sync.
+        Task { await sync(); if phase == .unlocked { fetchEverything() } }
+        #endif
     }
 
     /// Always the bank, whatever account is open.
@@ -578,24 +638,31 @@ extension AppModel {
     func fetchAtStart() async {
         guard phase == .unlocked, !didFetchAtStart else { return }
         didFetchAtStart = true
-        guard !Store.isOverridden || BankRun.testSend != nil, let access = BankSafe.access, access.atStart == true, access.login.isComplete else { return }
+        guard !Store.isOverridden || BankRun.testSend != nil, refreshesAtStart, BankSafe.access?.login.isComplete == true || !OpenBankingAccess.banks.isEmpty else { return }
         // First what other devices already fetched.
         await sync()
         try? await Task.sleep(for: .seconds(0.5))
         guard phase == .unlocked, sheet == nil else { return }
-        fetchesByItself = true
-        sheet = .bank
+        fetchEverything(byItself: true)
+        fetchesByItself = sheet?.id == ActiveSheet.bank.id
     }
 }
 
 private extension BankError {
     /// The next account may still work.
     var isAboutOneAccount: Bool { !endsDialog }
+    /// The bank said no to the order, not to the person.
+    var isRefusal: Bool { if case .rejected = self { !concernsAccess && !concernsProduct } else { false } }
 }
 
 /// In the toolbar of the overview and the bookings, with its name in full.
 struct FetchButton: View {
     @Environment(AppModel.self) private var model
+    /// Above a list of bookings one word is enough.
+    var isShort = false
+    #if os(macOS)
+    @Environment(\.openSettings) private var openSettings
+    #endif
     var body: some View {
         let sites = model.bankSites, connections = OpenBankingAccess.banks
         let account = model.accountID.flatMap { id in model.fetch(Account.self).first { $0.uid == id && !$0.isPoints } }
@@ -603,10 +670,17 @@ struct FetchButton: View {
         Menu {
             Button("Von der Bank …") { model.openBank() }
             ForEach(sites) { site in Button("\(site.name) …") { if model.sheet == nil { model.sheet = .bankSite(site) } } }
+            #if os(macOS)
+            if model.fetch(Account.self).contains(where: \.isPoints) { Button("PAYBACK") { model.refreshPayback() } }
+            #endif
             ForEach(connections, id: \.id) { one in Button("\(one.bank) …") { if model.sheet == nil { model.sheet = .openBanking(.fetch(one.id)) } } }
             Divider()
             if let account { Button("Datei in „\(account.name)“ importieren …") { model.importFile(into: account.uid) } } else { Button("Datei importieren …") { model.choosingFile = true } }
-        } label: { Label("Kontoumsätze abrufen", systemImage: "arrow.down.circle").toolLabel() } primaryAction: { model.fetchFromBank() }
+            #if os(macOS)
+            Divider()
+            Button("Aktualisierung einstellen …") { model.settingsTab = .refresh; openSettings() }
+            #endif
+        } label: { Label(isShort ? "Abrufen" : "Umsätze abrufen", systemImage: BankSymbol.fetch).toolLabel() } primaryAction: { model.fetchFromBank() }
             .help(model.openWebAccount.map { "Umsätze von „\($0.name)“ auf der Webseite abrufen (⇧⌘B)" } ?? "Kontoumsätze abrufen (⇧⌘B). Der Pfeil zeigt weitere Wege, auch CSV-Dateien")
     }
 }
@@ -627,6 +701,15 @@ struct BankWindow: View {
         #if os(macOS)
         (new.wantsStatements, model.fetchesStatements) = (model.fetchesStatements, false)
         #endif
+        let start = model.startBank
+        model.startBank = nil
+        switch start {
+        case .links: new.wantsLinks = true
+        case .code(let code):
+            new.access.login.bankCode = code
+            if let bank = BankBook.shared.list?.bank(code: code) { new.access.login.address = bank.address }
+        case nil: break
+        }
         run = new
         // Without a kept PIN the window asks for it.
         // With it there is nothing to ask. A refused PIN is forgotten at once, so this never tries a wrong one twice.
@@ -642,9 +725,9 @@ struct ApprovalSection: View {
     /// On the phone the approval is in another app, and this one must not be closed meanwhile.
     static var back: String {
         #if os(macOS)
-        "Danach geht es hier weiter."
+        loc("Danach geht es hier weiter.")
         #else
-        "Komm danach innerhalb von 5 Minuten hierher zurück, dann geht es weiter. Beende FinanzVault nicht."
+        loc("Komm danach innerhalb von 5 Minuten hierher zurück, dann geht es weiter. Beende FinanzVault nicht.")
         #endif
     }
     var body: some View {
@@ -708,13 +791,13 @@ struct BankSheet: View {
 
     private var title: String {
         switch run.step {
-        case .setup: "Bankzugang einrichten"
-        case .pin, .working: run.wantsStatements ? "Kontoauszüge abrufen" : run.wantsPlanned ? "Geplante Zahlungen holen" : "Kontoumsätze abrufen"
-        case .statements: "Kontoauszüge"
-        case .mode, .medium: "Freigabe wählen"
-        case .approve: "Freigabe nötig"
-        case .link: "Konten zuordnen"
-        case .preview: "Umsätze übernehmen"
+        case .setup: loc("Bankzugang einrichten")
+        case .pin, .working: run.wantsStatements ? loc("Kontoauszüge abrufen") : run.wantsPlanned ? loc("Geplante Zahlungen holen") : loc("Kontoumsätze abrufen")
+        case .statements: loc("Kontoauszüge")
+        case .mode, .medium: loc("Freigabe wählen")
+        case .approve: loc("Freigabe nötig")
+        case .link: loc("Konten zuordnen")
+        case .preview: loc("Umsätze übernehmen")
         }
     }
 
@@ -726,11 +809,11 @@ struct BankSheet: View {
             Section { HStack(spacing: Space.md) { ProgressView().controlSize(.small); Text(text) } }
         case .mode(let modes):
             Section { ForEach(modes) { mode in Button(mode.name) { run.reply("\(mode.id)") } } } footer: {
-                note("Für die Sparkasse passt meist „pushTAN 2.0“. FinanzVault merkt sich die Wahl.")
+                note(loc("Für die Sparkasse passt meist „pushTAN 2.0“. FinanzVault merkt sich die Wahl."))
             }
         case .medium(let names):
-            Section { ForEach(names, id: \.self) { name in Button(name) { run.reply(name) } } } footer: { note("Auf welchem Gerät gibst du frei?") }
-        case .approve(let challenge): ApprovalSection(challenge: challenge, typed: $typed, hint: "Gib den Zugriff in der App deiner Bank frei. \(ApprovalSection.back)")
+            Section { ForEach(names, id: \.self) { name in Button(name) { run.reply(name) } } } footer: { note(loc("Auf welchem Gerät gibst du frei?")) }
+        case .approve(let challenge): ApprovalSection(challenge: challenge, typed: $typed, hint: loc("Gib den Zugriff in der App deiner Bank frei. \(ApprovalSection.back)"))
         case .link(let list): links(list)
         case .preview(let results): preview(results)
         case .statements(let results): statements(results)
@@ -749,12 +832,12 @@ struct BankSheet: View {
             Section { Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(Tone.warning).fixedSize(horizontal: false, vertical: true) }
         }
         Section {
-            LabeledContent("Bank") { BankName(name: BankBook.shared.name(for: run.access.login, model), fallback: "BLZ \(run.access.login.bankCode)") }
+            LabeledContent("Bank") { BankName(name: BankBook.shared.name(for: run.access.login, model), fallback: loc("BLZ \(run.access.login.bankCode)")) }
             SecureField("PIN", text: $pin, prompt: Text("Online-Banking-PIN"))
             Toggle("PIN im Schlüsselbund \(ThisDevice.owner) merken", isOn: $keep)
         } footer: {
-            note(run.wantsStatements ? "Manche Banken geben jeden Auszug nur einmal heraus. FinanzVault speichert ihn deshalb zuerst verschlüsselt und bestätigt erst dann den Empfang."
-                 : "Die PIN geht nur an deine Bank. Der Abruf liest nur Kontostände und Umsätze." + (keep ? " Ist sie gemerkt, startet der Abruf beim nächsten Mal sofort." : ""))
+            note(run.wantsStatements ? loc("Manche Banken geben jeden Auszug nur einmal heraus. FinanzVault speichert ihn deshalb zuerst verschlüsselt und bestätigt erst dann den Empfang.")
+                 : loc("Die PIN geht nur an deine Bank. Der Abruf liest nur Kontostände und Umsätze.") + (keep ? loc(" Ist sie gemerkt, startet der Abruf beim nächsten Mal sofort.") : ""))
         }
         Section {
             Button("Zugang ändern …") { login = run.access.login; run.step = .setup }
@@ -778,7 +861,7 @@ struct BankSheet: View {
                     Field("Name", text: .init(get: { run.names[account.id] ?? "" }, set: { run.names[account.id] = $0 }), prompt: Text(BankRun.name(account)))
                 }
             }
-        } footer: { note("In welches Konto gehören die Umsätze? Jedes Konto geht nur einmal. Neue Konten heißen wie bei deiner Bank, du kannst den Namen hier oder später ändern.") }
+        } footer: { note(loc("In welches Konto gehören die Umsätze? Jedes Konto geht nur einmal. Neue Konten heißen wie bei deiner Bank, du kannst den Namen hier oder später ändern.")) }
     }
 
     @ViewBuilder private func statements(_ results: [StatementResult]) -> some View {
@@ -788,6 +871,10 @@ struct BankSheet: View {
                 LabeledContent("Neue Auszüge", value: "\(result.fresh)")
                 if result.known > 0 { LabeledContent("Schon vorhanden", value: "\(result.known)") }
                 ForEach(result.notes, id: \.self) { Label($0, systemImage: "info.circle").foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true).textSelection(.enabled) }
+                if result.mayAsk {
+                    Button("Trotzdem bei der Bank anfragen") { run.ask(for: result) }
+                        .help("Fragt einmal nach neuen Auszügen, obwohl die Bank sie für dieses Konto nicht anbietet")
+                }
             }
         }
     }
@@ -817,7 +904,7 @@ struct BankSheet: View {
 
     @ViewBuilder private var buttons: some View {
         Spacer()
-        Button("Abbrechen", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
+        Button("Abbrechen", role: .cancel) { model.fetchQueue = []; dismiss() }.keyboardShortcut(.cancelAction)
         switch run.step {
         case .setup: Button("Weiter") { run.saveSetup(login.clean) }.mainButton().disabled(!login.clean.isComplete)
         case .pin:

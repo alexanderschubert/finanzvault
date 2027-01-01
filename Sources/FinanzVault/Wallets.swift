@@ -11,7 +11,7 @@ extension Account {
     /// Points, not money: no bookings, in no sum.
     var isPoints: Bool { kind == AccountKind.payback.rawValue }
     /// "12.345 PAYBACK-Punkte, Stand 26.12.2026"
-    @MainActor var pointsText: String? { points.map { "\($0.formatted(.number.locale(german))) PAYBACK-Punkte" + (pointsDay.map { ", Stand \(Day.text($0))" } ?? "") } }
+    @MainActor var pointsText: String? { points.map { loc("\($0.formatted(.number.locale(german))) PAYBACK-Punkte") + (pointsDay.map { loc(", Stand \(Day.text($0))") } ?? "") } }
 }
 
 extension Booking {

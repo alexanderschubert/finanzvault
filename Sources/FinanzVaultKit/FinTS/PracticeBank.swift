@@ -22,6 +22,8 @@ public actor PracticeBank {
     private(set) var cardFrom = ""
     /// Offers statements in general, but not for the accounts.
     private let hidesDocuments: Bool
+    /// Refuses the order when the account does not list it, and ends the conversation.
+    private let refusesHidden: Bool
     /// Admits that the list of orders per account is incomplete.
     private let isVague: Bool
     /// 1 sends the PDF alone, 2 also its days and number.
@@ -64,8 +66,8 @@ public actor PracticeBank {
 
     /// `statement` is MT 940 text, see `mt940`. `card` is what follows the card
     /// number in a DIKKU answer, see `cards`. Empty means: the bank refuses.
-    public init(statement: String, balance: Int, openChecks: Int = 1, asksForStatements: Bool = false, card: String? = nil, documents: [Data]? = nil, pending: String = "", hidesDocuments: Bool = false, isVague: Bool = false, documentVersion: Int = 2) {
-        self.statement = statement; self.balance = balance; self.openChecks = openChecks; self.asksForStatements = asksForStatements; self.card = card; self.documents = documents; self.pending = pending; self.hidesDocuments = hidesDocuments; self.isVague = isVague; self.documentVersion = documentVersion
+    public init(statement: String, balance: Int, openChecks: Int = 1, asksForStatements: Bool = false, card: String? = nil, documents: [Data]? = nil, pending: String = "", hidesDocuments: Bool = false, refusesHidden: Bool = false, isVague: Bool = false, documentVersion: Int = 2) {
+        self.statement = statement; self.balance = balance; self.openChecks = openChecks; self.asksForStatements = asksForStatements; self.card = card; self.documents = documents; self.pending = pending; self.hidesDocuments = hidesDocuments; self.refusesHidden = refusesHidden; self.isVague = isVague; self.documentVersion = documentVersion
     }
 
     /// Card transactions as a savings bank writes them.
@@ -164,6 +166,7 @@ public actor PracticeBank {
                 body += "\(isStanding ? "HICDB" : "HICSB"):0:1:3+\(order.text(1)):UEBUDE99XXX+urn?:iso?:std?:iso?:20022?:tech?:xsd?:pain.001.001.09+@\(transfers[i].utf8.count)@\(transfers[i])+auftrag-\(i)" + (isStanding ? "+" + (kinds[i].split(separator: "+").last ?? "") + "++J:J:J'" : "+J:J'")
             }
         } else if names.contains("HKEKP") {
+            if hidesDocuments, refusesHidden { return reply("HIRMG:0:2+9800::Dialog abgebrochen.'HIRMS:0:2:3+9010::Auftrag für dieses Konto nicht zugelassen.'", named: true) }
             guard let next = documents?.first, let left = documents?.count else { return reply(body + ok("Keine Auszüge vorhanden.", "3010") + free, named: true) }
             let proof = "Q\(left)", month = String(format: "%02d", max(1, 13 - left))
             body += ok() + free + "HIEKP:0:\(documentVersion):3+@\(next.count)@" + String(data: next, encoding: .isoLatin1)!

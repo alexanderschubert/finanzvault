@@ -27,8 +27,11 @@ build=$(date +%Y%m%d%H%M)
 fill_ids Info.plist.in | sed -e "s/__BUILD__/$build/" > $app/Contents/Info.plist
 [[ -n "${1:-}" ]] && /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $1" $app/Contents/Info.plist
 version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' $app/Contents/Info.plist)
-cp -X Resources/Assets.car Resources/AppIcon.icns Resources/Logo.png $app/Contents/Resources/
-cp -RX Resources/Fonts $app/Contents/Resources/
+car=Resources/Assets.car
+[[ -d Logos/Firmen.xcassets ]] && { tools/make_icon.sh > /dev/null; car=Logos/Assets.car; }
+cp -X $car $app/Contents/Resources/Assets.car
+cp -X Resources/AppIcon.icns Resources/Logo.png $app/Contents/Resources/
+cp -RX Resources/de.lproj Resources/en.lproj Resources/Fonts $app/Contents/Resources/
 xattr -cr $app
 identity=$(security find-identity -v -p codesigning | grep -m1 -o '"Apple Development: [^"]*"' | tr -d '"')
 tools/add-widget.sh $app ${bin:h}/FinanzVaultWidget "$identity" --options runtime --timestamp=none >> $log 2>&1 || fail

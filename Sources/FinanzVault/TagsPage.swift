@@ -81,7 +81,7 @@ struct TagsPage: View {
         } message: { _ in Text("Gibt es den neuen Namen schon, werden beide Tags zu einem.") }
         .confirmationDialog("Tag „\(doomed?.name ?? "")“ löschen?", isPresented: .init(get: { doomed != nil }, set: { if !$0 { doomed = nil } }), titleVisibility: .visible, presenting: doomed) { line in
             Button("Löschen", role: .destructive) { model.deleteTag(line.name, undo: undo) }
-        } message: { line in Text("Er wird von \(line.count == 1 ? "1 Umsatz" : "\(line.count) Umsätzen") entfernt. Die Umsätze bleiben erhalten.") }
+        } message: { line in Text("Er wird von \(line.count == 1 ? loc("1 Umsatz") : loc("\(line.count) Umsätzen")) entfernt. Die Umsätze bleiben erhalten.") }
     }
 
     private func row(_ line: TagLine) -> some View {
@@ -90,7 +90,7 @@ struct TagsPage: View {
                 HStack(spacing: Space.md) {
                     VStack(alignment: .leading, spacing: 0) {
                         Text("#\(line.name)").font(.app(.headline)).lineLimit(1)
-                        Text("\(line.count == 1 ? "1 Umsatz" : "\(line.count) Umsätze"), zuletzt \(Day.text(line.last))").font(.app(.callout)).foregroundStyle(.secondary)
+                        Text("\(line.count == 1 ? loc("1 Umsatz") : loc("\(line.count) Umsätze")), zuletzt \(Day.text(line.last))").font(.app(.callout)).foregroundStyle(.secondary)
                     }
                     Spacer(minLength: Space.sm)
                     Amount(cents: line.cents, signed: true).fontWeight(.medium)

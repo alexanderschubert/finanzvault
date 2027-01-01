@@ -4,9 +4,9 @@ import SwiftUI
 /// Colors people can give a category. Always shown with an icon and a name.
 enum CategoryColor {
     private static let values: [(String, UInt32, UInt32)] = [
-        ("Blau", 0x257DE0, 0x338CED), ("Orange", 0xF47230, 0xE76624), ("Türkis", 0x00B894, 0x00A888),
-        ("Gelb", 0xF2A600, 0xD28E05), ("Magenta", 0xEE7FAC, 0xE24D8B), ("Grün", 0x008A17, 0x0AAC23),
-        ("Violett", 0x6A4CE2, 0x9887EF), ("Rot", 0xEC4647, 0xEB6263),
+        (loc("Blau"), 0x257DE0, 0x338CED), ("Orange", 0xF47230, 0xE76624), (loc("Türkis"), 0x00B894, 0x00A888),
+        (loc("Gelb"), 0xF2A600, 0xD28E05), ("Magenta", 0xEE7FAC, 0xE24D8B), (loc("Grün"), 0x008A17, 0x0AAC23),
+        (loc("Violett"), 0x6A4CE2, 0x9887EF), (loc("Rot"), 0xEC4647, 0xEB6263),
     ]
     static var count: Int { values.count }
     static func name(_ slot: Int) -> String { values[slot % count].0 }

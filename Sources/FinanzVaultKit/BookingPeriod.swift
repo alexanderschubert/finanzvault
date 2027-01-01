@@ -29,6 +29,13 @@ public enum BookingPeriod: Hashable, Sendable {
     }
 }
 
+/// One month: the balance it starts with, and its own result.
+public struct MonthCarry: Equatable, Sendable {
+    public let before: Int, sum: Int
+    public var after: Int { before + sum }
+    public init(before: Int, sum: Int) { (self.before, self.sum) = (before, sum) }
+}
+
 extension Analysis {
     /// The balance after the last booking of each month, from the first
     /// booking to today. The running month shows the balance of today.
@@ -50,6 +57,21 @@ extension Analysis {
             month = Day.calendar.date(byAdding: .month, value: 1, to: month)!
         }
         return result
+    }
+
+    /// What each month takes over from the one before, and what it hands on. The balance at the end of
+    /// a month is the start of the next one, so a debt is paid back by what comes in later.
+    /// `month` is there as well when it has no bookings yet.
+    public static func carries(_ entries: [Entry], opening: Int, including month: Date? = nil) -> [Date: MonthCarry] {
+        var sums: [Date: Int] = [:]
+        var months = Stretch(.month)
+        for entry in entries { sums[months.start(of: entry.date), default: 0] += entry.cents }
+        if let month { sums[startOfMonth(month), default: 0] += 0 }
+        var balance = opening
+        return Dictionary(uniqueKeysWithValues: sums.sorted { $0.key < $1.key }.map { day, sum in
+            defer { balance += sum }
+            return (day, MonthCarry(before: balance, sum: sum))
+        })
     }
 
     /// The balance at the end of each day that has bookings.

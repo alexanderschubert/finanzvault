@@ -1,3 +1,4 @@
+import FinanzVaultKit
 import SwiftUI
 
 /// Settings > Appearance: light or dark, the accent color, and the text size.
@@ -16,7 +17,7 @@ struct AppearanceSettings: View {
                 ForEach(AppearanceMode.allCases) { Text($0.title).tag($0) }
             }
             .pickerStyle(.segmented)
-        } header: { header("Darstellung") }
+        } header: { header(loc("Darstellung")) }
         Section {
             #if os(macOS)
             AccentPreview()
@@ -42,18 +43,33 @@ struct AppearanceSettings: View {
                 ForEach(TextScale.allCases) { Text($0.title).tag($0) }
             }
             .pickerStyle(.segmented)
-        } header: { header("Textgröße") }
+        } header: { header(loc("Textgröße")) }
         Section {
             IconPackChoice()
         } header: { Text("Symbole") } footer: {
             Text("Gilt für die Leiste und deine Kategorien, nur auf diesem Gerät.").foregroundStyle(.secondary)
         }
+        if hasSidebar {
+            Section {
+                Picker("Seitenleiste", selection: .init(get: { SidebarMosaic.shared.style }, set: { SidebarMosaic.shared.style = $0 })) { ForEach(SidebarStyle.allCases) { Text($0.title).tag($0) } }
+                    .pickerStyle(.segmented)
+            } footer: { Text("Ein Rechtsklick auf eine Kachel ändert ihre Größe oder tauscht sie gegen eine andere Seite.").foregroundStyle(.secondary) }
+        }
+        LogoSettings()
         CountSettings()
         Section {
             Toggle("Konten in der Übersicht zeigen", isOn: $showsCards)
         } footer: {
             Text("In der Übersicht kannst du sie auch nur ein- und ausklappen.").foregroundStyle(.secondary)
         }
+    }
+
+    private var hasSidebar: Bool {
+        #if os(iOS)
+        UIDevice.current.userInterfaceIdiom == .pad
+        #else
+        true
+        #endif
     }
 
     /// The Mac writes the name beside the choices, iPhone and iPad leave it out.
@@ -95,9 +111,9 @@ private struct AccentPreview: View {
             }
             .padding(.leading, Space.xs)
             .padding(.bottom, Space.sm)
-            sidebarRow("Übersicht", symbol: "square.grid.2x2", selected: true)
-            sidebarRow("Umsätze", symbol: "list.bullet", selected: false)
-            sidebarRow("Auswertung", symbol: "chart.bar", selected: false)
+            sidebarRow(loc("Übersicht"), symbol: "square.grid.2x2", selected: true)
+            sidebarRow(loc("Umsätze"), symbol: "list.bullet", selected: false)
+            sidebarRow(loc("Auswertung"), symbol: "chart.bar", selected: false)
             Spacer(minLength: 0)
         }
         .padding(Space.sm)
@@ -122,8 +138,8 @@ private struct AccentPreview: View {
                 Spacer()
                 Text("1 offen").font(.caption).foregroundStyle(Palette.accentText)
             }
-            task("Miete", done: true)
-            task("Wocheneinkauf", done: false, tag: "Neu")
+            task(loc("Miete"), done: true)
+            task(loc("Wocheneinkauf"), done: false, tag: loc("Neu"))
             Spacer(minLength: 0)
             // Drawn, not real controls: the preview is a picture, and real
             // controls turn gray when the window is not in front.

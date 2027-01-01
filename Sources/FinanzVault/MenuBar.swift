@@ -1,6 +1,6 @@
+import FinanzVaultKit
 #if os(macOS)
 import AppKit
-import FinanzVaultKit
 import SwiftUI
 
 /// The balances behind an icon in the menu bar. While the database is locked there is nothing to show.
@@ -41,7 +41,7 @@ final class MenuBar: NSObject {
         if Self.isOn, item == nil {
             let new = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
             new.button?.image = Self.icon
-            new.button?.toolTip = "Kontostände von FinanzVault"
+            new.button?.toolTip = loc("Kontostände von FinanzVault")
             new.button?.target = self
             new.button?.action = #selector(toggle)
             item = new
@@ -168,7 +168,7 @@ struct MenuBarPanel: View {
                 HStack {
                     Text("Letzter Umsatz \(Day.text(last))").font(.app(.callout)).foregroundStyle(.secondary)
                     Spacer()
-                    Button("Umsätze abrufen", systemImage: "arrow.clockwise") { open(); model.openBank() }.labelStyle(.iconOnly).buttonStyle(.borderless).help("Kontoumsätze abrufen")
+                    Button("Umsätze abrufen", systemImage: BankSymbol.fetch) { open(); model.openBank() }.labelStyle(.iconOnly).buttonStyle(.borderless).help("Kontoumsätze abrufen")
                 }
                 .padding(.horizontal, Space.lg).padding(.bottom, Space.md)
             }

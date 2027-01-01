@@ -87,7 +87,7 @@ final class SidebarCounts {
 
 struct CountSettings: View {
     var body: some View {
-        let counts = SidebarCounts.shared, rows = SidebarCounts.pages.map { ($0.rawValue, $0.title) } + [(SidebarCounts.loose, "Ohne Kategorie")]
+        let counts = SidebarCounts.shared, rows = SidebarCounts.pages.map { ($0.rawValue, $0.title) } + [(SidebarCounts.loose, loc("Ohne Kategorie"))]
         let on = rows.count { counts.shows($0.0) }
         Section {
             DisclosureGroup {

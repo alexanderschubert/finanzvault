@@ -250,8 +250,8 @@ private enum AccessProblem: LocalizedError {
     case notKept, busy
     var errorDescription: String? {
         switch self {
-        case .notKept: "Der Schlüsselbund hat den Zugang nicht gespeichert."
-        case .busy: "Die Datei in iCloud Drive wird gerade benutzt. Versuche es gleich noch einmal."
+        case .notKept: loc("Der Schlüsselbund hat den Zugang nicht gespeichert.")
+        case .busy: loc("Die Datei in iCloud Drive wird gerade benutzt. Versuche es gleich noch einmal.")
         }
     }
 }
@@ -259,12 +259,12 @@ private enum AccessProblem: LocalizedError {
 /// In the settings, below the switch for iCloud Drive.
 struct AccessSyncSettings: View {
     var body: some View {
-        AccessSwitch<AccessShare>(title: "Bankzugänge", detail: "FinTS und PSD2, verschlüsselt. Die PIN bleibt auf jedem Gerät.")
-        AccessSwitch<PaperlessShare>(title: "Paperless-Zugang", detail: "Adresse, Token und Auswahl beim Senden, verschlüsselt.")
+        AccessSwitch<AccessShare>(title: loc("Bankzugänge"), detail: loc("FinTS und PSD2, verschlüsselt. Die PIN bleibt auf jedem Gerät."))
+        AccessSwitch<PaperlessShare>(title: loc("Paperless-Zugang"), detail: loc("Adresse, Token und Auswahl beim Senden, verschlüsselt."))
     }
 }
 
-private struct AccessSwitch<Share: LocalShare>: View {
+struct AccessSwitch<Share: LocalShare>: View {
     @Environment(AppModel.self) private var model
     let title: String, detail: String
     @State private var asks = false
@@ -287,7 +287,7 @@ private struct AccessSwitch<Share: LocalShare>: View {
 struct AccessOffer<Share: LocalShare>: View {
     @Environment(AppModel.self) private var model
     let share: Share.Type
-    var detail = "Er liegt verschlüsselt in iCloud Drive. Die PIN gibst du hier einmal selbst ein."
+    var detail = loc("Er liegt verschlüsselt in iCloud Drive. Die PIN gibst du hier einmal selbst ein.")
     var inWindow = false
     var done: () -> Void = {}
     @State private var isBusy = false

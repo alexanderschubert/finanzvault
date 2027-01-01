@@ -5,16 +5,16 @@ import SwiftUI
 /// Everything that limits the booking list besides the search.
 struct BookingLimits: Equatable {
     enum Status: CaseIterable { case all, open, done
-        var title: String { switch self { case .all: "Alle anzeigen"; case .open: "Unerledigt"; case .done: "Erledigt" } }
+        var title: String { switch self { case .all: loc("Alle anzeigen"); case .open: loc("Unerledigt"); case .done: loc("Erledigt") } }
     }
     enum Size: Hashable, CaseIterable { case all, income, expense, over100, over500
         var title: String {
             switch self {
-            case .all: "Alle anzeigen"
-            case .income: "Einnahmen"
-            case .expense: "Ausgaben"
-            case .over100: "Ab 100 €"
-            case .over500: "Ab 500 €"
+            case .all: loc("Alle anzeigen")
+            case .income: loc("Einnahmen")
+            case .expense: loc("Ausgaben")
+            case .over100: loc("Ab 100 €")
+            case .over500: loc("Ab 500 €")
             }
         }
     }
@@ -121,10 +121,10 @@ struct BookingsHeader: View {
         if let point {
             return daily ? Day.text(point.day) : point.day.formatted(.dateTime.month(.wide).year().locale(german))
         }
-        if !isBalance { return "in diesem Monat" }
+        if !isBalance { return loc("in diesem Monat") }
         let last = entries.filter { $0.date <= .now }.map(\.date).max()
         if let text = account?.bankText, let day = account?.bankDay, last.map({ $0 <= day }) ?? true { return text }
-        return last.map { "Letzter Umsatz \(Day.text($0))" } ?? "Noch keine Umsätze"
+        return last.map { loc("Letzter Umsatz \(Day.text($0))") } ?? loc("Noch keine Umsätze")
     }
 
     private func chart(_ points: [BalancePoint], unit: Calendar.Component, point: BalancePoint?) -> some View {
@@ -206,7 +206,7 @@ private struct ChipLabel: View {
 }
 
 /// What the list of bookings shows beside name, purpose, and amount. The category and a tag show once they are set, what the bank says under the selected booking.
-enum BookingParts { static let categories = "bookings.ribbons", tags = "bookings.tagBadges", bank = "bookings.bankLines", valueDay = "bookings.valueDay" }
+enum BookingParts { static let categories = "bookings.ribbons", tags = "bookings.tagBadges", bank = "bookings.bankLines", valueDay = "bookings.valueDay", carry = "bookings.carry" }
 
 /// Time, status, amount, and category, in one line below the header.
 struct BookingsFilterBar: View {
@@ -222,6 +222,7 @@ struct BookingsFilterBar: View {
     @AppStorage(BookingParts.tags) private var tagsInList = true
     @AppStorage(BookingParts.bank) private var bankInList = false
     @AppStorage(BookingParts.valueDay) private var valueDayInList = true
+    @AppStorage(BookingParts.carry) private var carryInList = true
     @State private var choosing = false
     /// The last choice in the menu opens a window instead.
     private var period: Binding<BookingPeriod> {
@@ -250,7 +251,7 @@ struct BookingsFilterBar: View {
                 if model.isFiltered {
                     Button("Zurücksetzen", systemImage: "xmark.circle.fill") { model.clearFilters() }.labelStyle(.iconOnly).foregroundStyle(.secondary)
                 }
-                chip("Zeitraum", model.limits.period == .all ? nil : periods.first { $0.0 == model.limits.period }?.1) {
+                chip(loc("Zeitraum"), model.limits.period == .all ? nil : periods.first { $0.0 == model.limits.period }?.1) {
                     Picker("Zeitraum", selection: period) {
                         Text("Alle anzeigen").tag(BookingPeriod.all)
                         ForEach(periods, id: \.0) { Text($0.1).tag($0.0) }
@@ -258,7 +259,7 @@ struct BookingsFilterBar: View {
                     }
                 }
                 if showsCategories {
-                    chip("Kategorie", model.filter == .all ? nil : name(model.filter)) {
+                    chip(loc("Kategorie"), model.filter == .all ? nil : name(model.filter)) {
                         Picker("Kategorie", selection: $model.filter) {
                             Text("Alle anzeigen").tag(BookingFilter.all)
                             Text("Ohne Kategorie").tag(BookingFilter.uncategorized)
@@ -267,23 +268,24 @@ struct BookingsFilterBar: View {
                         }
                     }
                 }
-                chip("Betrag", model.limits.size == .all ? nil : model.limits.size.title) {
+                chip(loc("Betrag"), model.limits.size == .all ? nil : model.limits.size.title) {
                     Picker("Betrag", selection: $model.limits.size) { ForEach(BookingLimits.Size.allCases, id: \.self) { Text($0.title).tag($0) } }
                 }
-                chip("Status", model.limits.status == .all ? nil : model.limits.status.title) {
+                chip(loc("Status"), model.limits.status == .all ? nil : model.limits.status.title) {
                     Picker("Status", selection: $model.limits.status) { ForEach(BookingLimits.Status.allCases, id: \.self) { Text($0.title).tag($0) } }
                 }
-                chip("Ansicht", model.bookingsView == .list ? nil : model.bookingsView.title) {
+                chip(loc("Ansicht"), model.bookingsView == .list ? nil : model.bookingsView.title) {
                     Picker("Ansicht", selection: $model.bookingsView) { ForEach(ViewChoice.allCases) { Label($0.title, systemImage: $0.symbol).tag($0) } }
                 }
                 if showsDayBalance {
-                    Button { dayBalance.toggle() } label: { ChipLabel(text: "Tagessaldo", isOn: dayBalance, opens: false) }
+                    Button { dayBalance.toggle() } label: { ChipLabel(text: loc("Tagessaldo"), isOn: dayBalance, opens: false) }
                 }
-                Button { categoriesInList.toggle() } label: { ChipLabel(text: "Kategorien zeigen", isOn: categoriesInList, opens: false) }
-                Button { tagsInList.toggle() } label: { ChipLabel(text: "Tags zeigen", isOn: tagsInList, opens: false) }
-                Button { valueDayInList.toggle() } label: { ChipLabel(text: "Wertstellungsdatum zeigen", isOn: valueDayInList, opens: false) }
+                Button { categoriesInList.toggle() } label: { ChipLabel(text: loc("Kategorien zeigen"), isOn: categoriesInList, opens: false) }
+                Button { tagsInList.toggle() } label: { ChipLabel(text: loc("Tags zeigen"), isOn: tagsInList, opens: false) }
+                Button { valueDayInList.toggle() } label: { ChipLabel(text: loc("Wertstellungsdatum zeigen"), isOn: valueDayInList, opens: false) }
+                if showsDayBalance { Button { carryInList.toggle() } label: { ChipLabel(text: loc("Übertrag zeigen"), isOn: carryInList, opens: false) } }
                 // On a phone they stand in the details of a booking.
-                if !narrow { Button { bankInList.toggle() } label: { ChipLabel(text: "Angaben der Bank immer", isOn: bankInList, opens: false) } }
+                if !narrow { Button { bankInList.toggle() } label: { ChipLabel(text: loc("Angaben der Bank immer"), isOn: bankInList, opens: false) } }
             }
             .buttonStyle(.plain)
             .padding(.horizontal, Space.lg).padding(.vertical, Space.sm)
@@ -293,13 +295,13 @@ struct BookingsFilterBar: View {
 
     private func chip(_ title: String, _ value: String?, @ViewBuilder content: () -> some View) -> some View {
         Menu { content() } label: { ChipLabel(text: value ?? title, isOn: value != nil, opens: true) }
-            .accessibilityLabel(title).accessibilityValue(value ?? "Alle")
+            .accessibilityLabel(title).accessibilityValue(value ?? loc("Alle"))
     }
 
     private func name(_ filter: BookingFilter) -> String {
         switch filter {
-        case .all: "Alle"
-        case .uncategorized: "Ohne Kategorie"
+        case .all: loc("Alle")
+        case .uncategorized: loc("Ohne Kategorie")
         case .category(let id): tree.path(of: id)
         case .tag(let tag): "#\(tag)"
         }
@@ -345,6 +347,7 @@ struct BookingsFilterBar: View {
                 Toggle("Kategorien", isOn: $categoriesInList)
                 Toggle("Tags", isOn: $tagsInList)
                 Toggle("Wertstellungsdatum", isOn: $valueDayInList)
+                if showsDayBalance { Toggle("Übertrag aus dem Vormonat", isOn: $carryInList) }
                 Toggle("Angaben der Bank immer", isOn: $bankInList)
             }
             .fixedSize().help("Kategorien, Tags und Angaben der Bank in der Liste ein- oder ausblenden")
@@ -360,9 +363,9 @@ struct BookingsFilterBar: View {
     private var periods: [(BookingPeriod, String)] {
         let month = Analysis.startOfMonth(.now), year = Day.calendar.dateInterval(of: .year, for: .now)!.start
         var list: [(BookingPeriod, String)] = [
-            (.month(month), "Dieser Monat"), (.month(Day.calendar.date(byAdding: .month, value: -1, to: month)!), "Letzter Monat"),
-            (.lastDays(30), "Letzte 30 Tage"), (.lastDays(90), "Letzte 90 Tage"),
-            (.year(year), "Dieses Jahr"), (.year(Day.calendar.date(byAdding: .year, value: -1, to: year)!), "Letztes Jahr"),
+            (.month(month), loc("Dieser Monat")), (.month(Day.calendar.date(byAdding: .month, value: -1, to: month)!), loc("Letzter Monat")),
+            (.lastDays(30), loc("Letzte 30 Tage")), (.lastDays(90), loc("Letzte 90 Tage")),
+            (.year(year), loc("Dieses Jahr")), (.year(Day.calendar.date(byAdding: .year, value: -1, to: year)!), loc("Letztes Jahr")),
         ]
         let chosen = model.limits.period
         if chosen != .all, !list.contains(where: { $0.0 == chosen }) { list.append((chosen, chosen.title)) }
