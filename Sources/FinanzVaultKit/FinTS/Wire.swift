@@ -166,7 +166,8 @@ struct BankReply: Sendable {
         guard !bad.isEmpty else { return }
         // "Teilweise fehlerhaft" says nothing when there is a real reason.
         let real = bad.filter { ![9010, 9050].contains($0.code) }
-        throw BankError.rejected((real.isEmpty ? bad : real).map { .init(code: $0.code, text: $0.text) })
+        // "Dialog abgebrochen" is no reason either, so then show everything.
+        throw BankError.rejected((real.allSatisfy { $0.code == 9800 } ? bad : real).map { .init(code: $0.code, text: $0.text) })
     }
 }
 
@@ -178,17 +179,17 @@ public enum BankError: LocalizedError, Equatable {
 
     public var errorDescription: String? {
         switch self {
-        case .unreadable: "Die Antwort der Bank ist nicht lesbar. Stimmt die FinTS-Adresse?"
-        case .address: "Die FinTS-Adresse muss mit https:// beginnen."
-        case .offline(let text): "Die Bank ist nicht erreichbar: \(text)"
-        case .status(let code): "Die Bank antwortet mit Fehler \(code). Stimmt die FinTS-Adresse?"
-        case .noModes: "Die Bank nennt kein TAN-Verfahren, das FinanzVault kennt."
-        case .forbidden(let name): "FinanzVault darf hier nur lesen und sendet den Auftrag \(name) nicht."
-        case .timedOut: "Die Freigabe kam nicht rechtzeitig. Bitte versuche es noch einmal."
-        case .unsupported(let what): "\(what) bietet die Bank für dieses Konto nicht an."
+        case .unreadable: loc("Die Antwort der Bank ist nicht lesbar. Stimmt die FinTS-Adresse?")
+        case .address: loc("Die FinTS-Adresse muss mit https:// beginnen.")
+        case .offline(let text): loc("Die Bank ist nicht erreichbar: \(text)")
+        case .status(let code): loc("Die Bank antwortet mit Fehler \(code). Stimmt die FinTS-Adresse?")
+        case .noModes: loc("Die Bank nennt kein TAN-Verfahren, das FinanzVault kennt.")
+        case .forbidden(let name): loc("FinanzVault darf hier nur lesen und sendet den Auftrag \(name) nicht.")
+        case .timedOut: loc("Die Freigabe kam nicht rechtzeitig. Bitte versuche es noch einmal.")
+        case .unsupported(let what): loc("\(what) bietet die Bank für dieses Konto nicht an.")
         case .rejected(let reasons):
             reasons.reduce(into: [String]()) { list, r in
-                let text = r.text.isEmpty ? "Fehler \(r.code)" : "\(r.text) (\(r.code))"
+                let text = r.text.isEmpty ? loc("Fehler \(r.code)") : "\(r.text) (\(r.code))"
                 if !list.contains(text) { list.append(text) }
             }.joined(separator: "\n")
             + (concernsProduct ? "\n\nDie Bank kennt die Registrierungsnummer nicht. Vergleiche sie unter „Zugang ändern …“ Zeichen für Zeichen. Neue Nummern nehmen Banken oft erst nach Tagen oder Wochen an." : "")

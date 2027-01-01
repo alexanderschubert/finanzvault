@@ -33,7 +33,7 @@ final class Rule {
 
     static func suggestion(_ conditions: [BookingRule.Condition], category: String?) -> String {
         let words = conditions.first { [.text, .name, .purpose].contains($0.field) && $0.test != .lacks && $0.isComplete }?.text
-        return words ?? category ?? "Regel"
+        return words ?? category ?? loc("Regel")
     }
 
     /// Ready to use, nil when it rests.
@@ -110,7 +110,7 @@ extension AppModel {
         var list = sortedRules
         guard let i = list.firstIndex(where: { $0.uid == id }) else { return nil }
         let old = list[i], new = Rule(rank: 0, category: old.categoryID, needsAll: old.needsAll, conditions: [])
-        (new.name, new.conditions, new.isActive) = ("\(old.title(fetch(SpendCategory.self))) Kopie", old.conditions, old.isActive)
+        (new.name, new.conditions, new.isActive) = (loc("\(old.title(fetch(SpendCategory.self))) Kopie"), old.conditions, old.isActive)
         context.insert(new)
         list.insert(new, at: i + 1)
         for (rank, rule) in list.enumerated() where rule.rank != rank { rule.rank = rank }
@@ -143,12 +143,12 @@ extension AppModel {
 extension BookingRule.Condition.Field {
     var title: String {
         switch self {
-        case .text: "Name oder Zweck"
+        case .text: loc("Name oder Zweck")
         case .name: "Name"
-        case .purpose: "Verwendungszweck"
-        case .amount: "Betrag"
-        case .direction: "Art"
-        case .account: "Konto"
+        case .purpose: loc("Verwendungszweck")
+        case .amount: loc("Betrag")
+        case .direction: loc("Art")
+        case .account: loc("Konto")
         }
     }
 }
@@ -156,19 +156,19 @@ extension BookingRule.Condition.Field {
 extension BookingRule.Condition.Test {
     var title: String {
         switch self {
-        case .contains: "enthält"
-        case .lacks: "enthält nicht"
-        case .equals: "ist genau"
-        case .begins: "beginnt mit"
-        case .ends: "endet mit"
-        case .above: "über"
-        case .below: "unter"
-        case .exactly: "genau"
-        case .between: "zwischen"
-        case .expense: "Ausgabe"
-        case .income: "Einnahme"
-        case .is: "ist"
-        case .isNot: "ist nicht"
+        case .contains: loc("enthält")
+        case .lacks: loc("enthält nicht")
+        case .equals: loc("ist genau")
+        case .begins: loc("beginnt mit")
+        case .ends: loc("endet mit")
+        case .above: loc("über")
+        case .below: loc("unter")
+        case .exactly: loc("genau")
+        case .between: loc("zwischen")
+        case .expense: loc("Ausgabe")
+        case .income: loc("Einnahme")
+        case .is: loc("ist")
+        case .isNot: loc("ist nicht")
         }
     }
 }
@@ -178,9 +178,9 @@ extension BookingRule.Condition {
     func sentence(_ accounts: [Account]) -> String {
         switch field {
         case .text, .name, .purpose: "\(field.title) \(test.title) „\(text)“"
-        case .amount: test == .between ? "Betrag zwischen \(Money.format(low)) und \(Money.format(high))" : "Betrag \(test.title) \(Money.format(low))"
+        case .amount: test == .between ? loc("Betrag zwischen \(Money.format(low)) und \(Money.format(high))") : loc("Betrag \(test.title) \(Money.format(low))")
         case .direction: test.title
-        case .account: "Konto \(test.title) \(accounts.first { $0.uid == account }.map { "„\($0.name)“" } ?? "gelöscht")"
+        case .account: loc("Konto \(test.title) \(accounts.first { $0.uid == account }.map { "„\($0.name)“" } ?? loc("gelöscht"))")
         }
     }
 }
@@ -250,7 +250,7 @@ struct RulesPage: View {
     }
 
     private func report(_ n: Int) {
-        model.message = n == 0 ? "Es gibt nichts zu ändern." : n == 1 ? "1 Umsatz wurde zugeordnet." : "\(n) Umsätze wurden zugeordnet."
+        model.message = n == 0 ? loc("Es gibt nichts zu ändern.") : n == 1 ? loc("1 Umsatz wurde zugeordnet.") : loc("\(n) Umsätze wurden zugeordnet.")
     }
 
     private func duplicate(_ id: UUID) {
@@ -289,7 +289,7 @@ struct RulesPage: View {
                 Flex(spacing: Space.md, lines: Space.xs) {
                     VStack(alignment: .leading, spacing: Space.xs) {
                         Text(rule.title(categories)).font(.app(.headline)).lineLimit(1)
-                        Text(conditions.map { $0.sentence(accounts) }.joined(separator: rule.needsAll ? " und " : " oder "))
+                        Text(conditions.map { $0.sentence(accounts) }.joined(separator: rule.needsAll ? loc(" und ") : loc(" oder ")))
                             .font(.app(.callout)).foregroundStyle(.secondary)
                     }
                     .multilineTextAlignment(.leading)
@@ -377,7 +377,7 @@ struct RuleSheet: View {
         let conditions = lines.map(\.clean), ready = !conditions.isEmpty && conditions.allSatisfy(\.isComplete)
         let logic = BookingRule(category: category ?? UUID(), needsAll: needsAll, conditions: conditions)
         let found = ready ? all.filter { logic.fits($0.subject) }.map(\.booking) : []
-        FormSheet(title: id == nil ? "Neue Regel" : "Regel bearbeiten", confirm: id == nil ? "Anlegen" : "Sichern",
+        FormSheet(title: id == nil ? loc("Neue Regel") : loc("Regel bearbeiten"), confirm: id == nil ? loc("Anlegen") : loc("Sichern"),
                   valid: ready && category != nil, action: save, width: 600) {
             Section {
                 Field("Name", text: $name, prompt: Text(Rule.suggestion(conditions, category: categories.first { $0.uid == category }?.name)))
@@ -407,7 +407,7 @@ struct RuleSheet: View {
                 ForEach(found.prefix(4)) { booking in
                     LabeledContent { Amount(cents: booking.cents, signed: true) } label: {
                         Text(booking.title).lineLimit(1)
-                        Text(Day.text(booking.date) + " · " + (categories.first { $0.uid == booking.categoryID }?.name ?? "Ohne Kategorie")).lineLimit(1)
+                        Text(Day.text(booking.date) + " · " + (categories.first { $0.uid == booking.categoryID }?.name ?? loc("Ohne Kategorie"))).lineLimit(1)
                     }
                 }
             }

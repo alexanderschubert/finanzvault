@@ -30,7 +30,8 @@ struct StatementsPage: View {
         VStack(spacing: 0) {
             #if os(macOS)
             if !book.waiting.isEmpty { arrivals(book) }
-            due
+            PostboxBar()
+            if model.postbox == nil { due }
             #endif
             if !book.list.isEmpty {
                 StatementFilters(accounts: accounts, isGallery: $isGallery)
@@ -53,7 +54,7 @@ struct StatementsPage: View {
             model.markSeen([id])
         }
         .navigationTitle("Kontoauszüge")
-        .navigationSubtitle(book.progress ?? (book.list.isEmpty ? "" : (book.list.count == 1 ? "1 Auszug" : "\(book.list.count) Auszüge") + (book.newCount > 0 ? ", \(book.newCount) neu" : "")))
+        .navigationSubtitle(book.progress ?? (book.list.isEmpty ? "" : StatementGroup.count(book.list) + (book.newCount > 0 ? loc(", \(book.newCount) neu") : "")))
         .toolbar { tools(chosen) }
         .overlay { if isTarget { RoundedRectangle(cornerRadius: 12).strokeBorder(Palette.accent, lineWidth: 2).padding(Space.xs).allowsHitTesting(false) } }
         .dropDestination(for: URL.self) { urls, _ in model.addStatements(urls); return true } isTargeted: { isTarget = $0 }
@@ -76,7 +77,7 @@ struct StatementsPage: View {
                 do { try book.remove(doomed); model.syncSoon() } catch { model.message = error.localizedDescription }
                 doomed = []
             }
-        } message: { Text("Das lässt sich nicht rückgängig machen." + (StatementPlace.isOn && SyncPlace.isOn ? " Der Auszug verschwindet auch auf deinen anderen Geräten." : "")) }
+        } message: { Text(loc("Das lässt sich nicht rückgängig machen.") + (StatementPlace.isOn && SyncPlace.isOn ? loc(" Der Auszug verschwindet auch auf deinen anderen Geräten.") : "")) }
     }
 
     private var empty: some View {
@@ -89,7 +90,7 @@ struct StatementsPage: View {
                 #if os(macOS)
                 Text("Rufe sie bei deiner Bank ab oder ziehe PDF-Dateien hierher. FinanzVault speichert sie verschlüsselt.")
                 #else
-                Text("Öffne einen Auszug bei deiner Bank, tippe auf „Teilen“ und wähle FinanzVault. Er wird verschlüsselt gespeichert.")
+                Text(loc("Öffne einen Auszug bei deiner Bank, tippe auf „Teilen“ und wähle FinanzVault. Er wird verschlüsselt gespeichert."))
                 #endif
             }
         } actions: {
@@ -98,7 +99,7 @@ struct StatementsPage: View {
             Button("PDF hinzufügen …") { model.chooseStatements() }
             if !model.statements.watches { Button("Downloads im Blick behalten") { model.statements.watches = true; model.lookForStatements() }.help("Neue Kontoauszüge im Download-Ordner erkennen. macOS fragt einmal nach der Erlaubnis.") }
             #else
-            Button("PDF hinzufügen …") { isAdding = true }.buttonStyle(.borderedProminent)
+            Button(loc("PDF hinzufügen …")) { isAdding = true }.buttonStyle(.borderedProminent)
             #endif
         }
     }
@@ -125,12 +126,16 @@ struct StatementsPage: View {
         List {
             ForEach(groups) { group in
                 Section {
-                    ForEach(group.items) { item in
+                    let parts = group.parts
+                    ForEach(parts) { part in
+                        if parts.contains(where: \.isNotice) { StatementPartTitle(part: part).listRowBackground(Color.clear) }
+                        ForEach(part.items) { item in
                         Button { if narrow { opened = item } else { book.selection = [item.id] } } label: { row(item).contentShape(.rect) }
                             .buttonStyle(.plain)
                             .listRowBackground(!narrow && book.selection.contains(item.id) ? Palette.accent.opacity(0.16) : Color.clear)
-                            .swipeActions { Button("Löschen", systemImage: "trash", role: .destructive) { doomed = [item.id] }.tint(.red) }
+                            .swipeActions { Button(loc("Löschen"), systemImage: "trash", role: .destructive) { doomed = [item.id] }.tint(.red) }
                             .contextMenu { menu([item.id]) }
+                        }
                     }
                 } header: { StatementGroupTitle(group: group) }
             }
@@ -138,7 +143,14 @@ struct StatementsPage: View {
         #else
         List(selection: $book.selection) {
             ForEach(groups) { group in
-                Section { ForEach(group.items) { row($0) } } header: { StatementGroupTitle(group: group) }
+                // One after the other in the same section, so each account keeps one title.
+                Section {
+                    let parts = group.parts
+                    ForEach(parts) { part in
+                        if parts.contains(where: \.isNotice) { StatementPartTitle(part: part).selectionDisabled() }
+                        ForEach(part.items) { row($0) }
+                    }
+                } header: { StatementGroupTitle(group: group) }
             }
         }
         .contextMenu(forSelectionType: UUID.self) { menu($0) }
@@ -149,10 +161,10 @@ struct StatementsPage: View {
         let account = accounts.first { $0.uid == item.account }
         return HStack(spacing: Space.md) {
             NewDot().opacity(model.statements.isNew(item) ? 1 : 0).accessibilityHidden(!model.statements.isNew(item))
-            if let provider = account?.bankProvider { BankTile(provider: provider, size: 24) } else { Image(systemName: "doc.text").foregroundStyle(.secondary).frame(width: 24) }
+            if let provider = account?.bankProvider { BankTile(provider: provider, size: 24) } else { Image(systemName: item.isNotice ? "envelope" : "doc.text").foregroundStyle(.secondary).frame(width: 24) }
             VStack(alignment: .leading, spacing: 0) {
-                Text(item.day.formatted(.dateTime.month(.wide).year().locale(german))).fontWeight(.medium).lineLimit(1)
-                Text([item.number.map { "Nr. \($0)" }, Day.text(item.day)].compactMap(\.self).joined(separator: " · "))
+                Text(item.isNotice ? item.title : item.day.formatted(.dateTime.month(.wide).year().locale(german))).fontWeight(.medium).lineLimit(1)
+                Text([item.isNotice ? nil : item.number.map { loc("Nr. \($0)") }, Day.text(item.day)].compactMap(\.self).joined(separator: " · "))
                     .font(.app(.callout)).foregroundStyle(.secondary).lineLimit(1)
             }
             Spacer(minLength: 0)
@@ -166,7 +178,7 @@ struct StatementsPage: View {
     @ViewBuilder private func menu(_ ids: Set<UUID>) -> some View {
         let items = model.statements.shown.filter { ids.contains($0.id) }
         if !items.isEmpty {
-            Button("An Paperless senden", systemImage: "paperplane") { model.sendStatements(items) }.disabled(model.statements.progress != nil)
+            Button("An Paperless senden", systemImage: BankSymbol.archive) { model.sendStatements(items) }.disabled(model.statements.progress != nil)
             #if os(macOS)
             Button("Exportieren …", systemImage: "square.and.arrow.down") { model.exportStatements(items) }
             #endif
@@ -180,6 +192,11 @@ struct StatementsPage: View {
                         model.syncSoon()
                     }
                 }
+            }
+            let asNotice = !items.allSatisfy(\.isNotice)
+            Button(asNotice ? "Zu den Mitteilungen" : "Zu den Kontoauszügen", systemImage: asNotice ? "envelope" : "doc.text") {
+                do { for item in items where item.isNotice != asNotice { try model.statements.change(item.id) { $0.notice = asNotice ? true : nil } } } catch { model.message = error.localizedDescription }
+                model.syncSoon()
             }
             Divider()
             Button("Löschen …", systemImage: "trash", role: .destructive) { doomed = ids }
@@ -202,9 +219,9 @@ struct StatementsPage: View {
     @ToolbarContentBuilder private func tools(_ chosen: [StatementInfo]) -> some ToolbarContent {
         if !narrow, let item = chosen.first {
             ToolbarItem { ShareLink(item: StatementExport(name: item.exportName, data: model.statements.pdf(item.id) ?? Data()), preview: SharePreview(item.title)) }
-            ToolbarItem { Button("Drucken", systemImage: "printer") { model.printStatements([item]) } }
+            ToolbarItem { Button(loc("Drucken"), systemImage: "printer") { model.printStatements([item]) } }
         }
-        ToolbarItem { Button("PDF hinzufügen", systemImage: "plus") { isAdding = true } }
+        ToolbarItem { Button(loc("PDF hinzufügen"), systemImage: "plus") { isAdding = true } }
     }
     #else
     /// Time to look again.
@@ -251,18 +268,19 @@ struct StatementsPage: View {
 
     @ToolbarContentBuilder private func tools(_ chosen: [StatementInfo]) -> some ToolbarContent {
         ToolbarItemGroup {
-            Button("An Paperless senden", systemImage: "paperplane") { model.sendStatements(chosen) }
+            Button("An Paperless senden", systemImage: BankSymbol.archive) { model.sendStatements(chosen) }
                 .help("An Paperless-ngx senden").disabled(chosen.isEmpty || model.statements.progress != nil)
-            Button("Exportieren", systemImage: "square.and.arrow.down") { model.exportStatements(chosen) }.help("Als PDF sichern").disabled(chosen.isEmpty)
+            Button("Als PDF sichern", systemImage: "square.and.arrow.down") { model.exportStatements(chosen) }.help("Ausgewählte als PDF sichern").disabled(chosen.isEmpty)
             Button("Drucken", systemImage: "printer") { model.printStatements(chosen) }.help("Drucken (⌘P)").disabled(chosen.isEmpty)
         }
         ToolbarSpacer(.fixed)
         ToolbarItemGroup {
-            Button("PDF hinzufügen", systemImage: "plus") { model.chooseStatements() }.help("Kontoauszüge als PDF hinzufügen")
-            Button("Einstellungen", systemImage: "gearshape") { model.sheet = .statementPlans }.help("Woher die Kontoauszüge kommen")
-            Button { model.getStatements() } label: { Label("Kontoauszüge abrufen", systemImage: "arrow.down.circle").labelStyle(.titleAndIcon) }
+            Button { model.getStatements() } label: { Label("Auszüge abrufen", systemImage: BankSymbol.post).labelStyle(.titleAndIcon) }
                 .help("Neue Kontoauszüge holen (⌥⌘B)")
+            Button("Einstellungen", systemImage: "gearshape") { model.sheet = .statementPlans }.help("Woher die Kontoauszüge kommen")
         }
+        ToolbarSpacer(.fixed)
+        ToolbarItem { Button("PDF hinzufügen", systemImage: "plus") { model.chooseStatements() }.help("Kontoauszüge als PDF hinzufügen") }
     }
     #endif
 }

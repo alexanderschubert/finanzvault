@@ -33,6 +33,7 @@ grep -q "Version $version" website/index.html || stop "Die Webseite nennt eine a
 grep -q "^## $version " CHANGELOG.md || stop "In CHANGELOG.md fehlt der Abschnitt „## $version (Datum)“."
 tested=$(gh run list -R $repo -c $head -w Tests --json conclusion -q '[.[].conclusion] | index("success") != null')
 [[ "$tested" == true ]] || stop "Die Tests auf GitHub sind für diesen Stand nicht bestanden oder laufen noch."
+[[ ! -e Logos && -z "$(git ls-files Logos '*.imageset/*')" ]] || stop "Logos von Firmen gehören nicht in die öffentliche Version."
 if git grep -qE "$FV_TEAM|${FV_ID//./\\.}"; then stop "Team-ID oder Kennung stehen im Quellcode."; fi
 
 check() {
@@ -46,6 +47,7 @@ check() {
   xcrun stapler validate $app > /dev/null 2>&1 || problem="nicht von Apple bestätigt"
   spctl -a $app 2>/dev/null || problem="macOS würde sie nicht öffnen"
   [[ "$(lipo -archs $app/Contents/MacOS/FinanzVault)" == *x86_64*arm64* ]] || problem="nicht für beide Arten von Macs"
+  xcrun assetutil -I $app/Contents/Resources/Assets.car | grep -qE '"(Bank|Contract)_' && problem="enthält Logos von Firmen"
   strings -a $app/Contents/MacOS/FinanzVault | grep -qE "/Users/[a-z]" && problem="enthält private Pfade"
   hdiutil detach $place > /dev/null 2>&1 || true
   [[ -z "$problem" ]] || stop "Die App ist nicht in Ordnung: $problem."

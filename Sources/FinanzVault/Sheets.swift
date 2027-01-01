@@ -7,6 +7,7 @@ struct SheetView: View {
     let sheet: ActiveSheet
     var body: some View {
         switch sheet {
+        case .addAccount: AddAccountSheet()
         case .account(let id): AccountSheet(id: id)
         case .booking: BookingSheet()
         case .category(let id): CategorySheet(id: id)
@@ -54,7 +55,7 @@ struct FormSheet<Content: View>: View {
                 .navigationTitle(title)
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button("Abbrechen", role: .cancel) { dismiss() } }
+                    ToolbarItem(placement: .cancellationAction) { Button(loc("Abbrechen"), role: .cancel) { dismiss() } }
                     ToolbarItem(placement: .confirmationAction) { Button(confirm) { action(); dismiss() }.disabled(!valid) }
                 }
         }
@@ -101,24 +102,29 @@ private struct AccountSheet: View {
     /// As the bank calls it.
     @State private var original: String?
     @State private var points = ""
+    /// The way the bookings come. The second value is how it was, so only a real choice is saved.
+    @State private var route = FetchRoute.bank
+    @State private var routeBefore = FetchRoute.bank
+    @State private var routeNotes: [FetchRoute: (text: String, isWarning: Bool)] = [:]
+    @State private var isFetched = false
     /// Money cannot become points while there are bookings.
     private var kinds: [AccountKind] { AccountKind.allCases.filter { $0 != .payback || id.map { model.ledger.list(of: $0).isEmpty } ?? true } }
     private var pointCount: Int? { points.trimmingCharacters(in: .whitespaces).isEmpty ? 0 : Int(points.filter { $0 != "." && $0 != " " }) }
     @Query(sort: \Account.createdAt) private var accounts: [Account]
 
     var body: some View {
-        FormSheet(title: id == nil ? "Neues Konto" : "Konto bearbeiten", confirm: id == nil ? "Anlegen" : "Sichern",
+        FormSheet(title: id == nil ? loc("Neues Konto") : loc("Konto bearbeiten"), confirm: id == nil ? loc("Anlegen") : loc("Sichern"),
                   valid: !name.trimmingCharacters(in: .whitespaces).isEmpty && (asksBank ? Money.parse(balance) : Money.parse(opening)) != nil && (kind != .payback || (pointCount ?? -1) >= 0)
                     && (kind != .card || limit.isEmpty || (Money.parse(limit) ?? -1) >= 0), action: save) {
-            Field("Name", text: $name, prompt: Text(original ?? "z. B. Alltag"))
+            Field("Name", text: $name, prompt: Text(original ?? loc("z. B. Alltag")))
             if let original, original != name.trimmingCharacters(in: .whitespaces) {
                 LabeledContent("Name bei der Bank") { HStack(spacing: Space.sm) { Text(original).lineLimit(1); Button("Übernehmen") { name = original } } }
             }
             Picker("Art", selection: .init(get: { kind }, set: { kind = $0; hasChosen = true })) { ForEach(kinds) { Text($0.title).tag($0) } }
             if kind == .payback {
-                Section { Field("Punkte", text: $points, prompt: Text("0")) } footer: { Text("Punkte zählen nicht zu deinem Vermögen. Am Mac trägt FinanzVault sie beim Abruf von American Express ein, wenn die Seite sie zeigt.").foregroundStyle(.secondary) }
+                Section { Field(loc("Punkte"), text: $points, prompt: Text("0")) } footer: { Text("Punkte zählen nicht zu deinem Vermögen. Am Mac trägt FinanzVault sie beim Abruf von American Express ein, wenn die Seite sie zeigt.").foregroundStyle(.secondary) }
             }
-            if kind != .cash && kind != .payback { Field(kind == .wallet ? "Anbieter" : "Bank", text: $bank, prompt: Text(kind == .wallet ? "z. B. PayPal" : "Optional")) }
+            if kind != .cash && kind != .payback { Field(kind == .wallet ? loc("Anbieter") : loc("Bank"), text: $bank, prompt: Text(kind == .wallet ? "z. B. PayPal" : "Optional")) }
             // What is there stays visible, also after a change of the kind.
             if kind != .payback, kind != .wallet && kind != .cash || !iban.isEmpty { Field("IBAN", text: $iban, prompt: Text("Optional")) }
             let groups = model.accountGroups.groups
@@ -134,11 +140,12 @@ private struct AccountSheet: View {
                 Divider()
                 ForEach(Provider.all.sorted { $0.name.localizedStandardCompare($1.name) == .orderedAscending }) { Text($0.name).tag($0.id) }
             } }
+            if kind != .payback, provider != "none", let shown = provider.isEmpty ? Provider.find(in: bank, name) : Provider.with(id: provider) { LogoRow(provider: shown) }
             if kind == .card {
                 Section("Karte") {
-                    Field("Limit in €", text: $limit, prompt: Text("Optional"))
-                    dayPicker("Abrechnungstag", $billingDay, found?.billingDay)
-                    dayPicker("Abbuchungstag", $dueDay, found?.dueDay)
+                    Field(loc("Limit in €"), text: $limit, prompt: Text("Optional"))
+                    dayPicker(loc("Abrechnungstag"), $billingDay, found?.billingDay)
+                    dayPicker(loc("Abbuchungstag"), $dueDay, found?.dueDay)
                     Picker("Abgebucht von", selection: $payFrom) {
                         Text("Nicht festgelegt").tag(UUID?.none)
                         Divider()
@@ -146,23 +153,36 @@ private struct AccountSheet: View {
                     }
                 }
             }
+            if asksRoute {
+                Section {
+                    Picker("Umsätze abrufen über", selection: $route) { Text("FinTS").tag(FetchRoute.bank); Text("PSD2").tag(FetchRoute.psd2) }
+                } footer: {
+                    if let note = routeNotes[route] { Text(note.text).foregroundStyle(note.isWarning ? Tone.warning : .secondary) } else {
+                        Text(route == .psd2 ? "Ohne PIN, meist etwa vier Abrufe am Tag. Überweisen läuft weiter über FinTS." : "Zeigt auch vorgemerkte Umsätze. Die Wahl gilt auf allen Geräten.").foregroundStyle(.secondary)
+                    }
+                }
+            }
             if kind != .payback { Section {
                 if canAskBank {
-                    Picker("Kontostand", selection: $isFromBank) { Text("Von der Bank").tag(true); Text("Aus den Umsätzen").tag(false) }
+                    Picker("Kontostand", selection: $isFromBank) { Text(isWallet ? "Von der Webseite" : "Von der Bank").tag(true); Text("Aus den Umsätzen").tag(false) }
                 }
-                if asksBank { Field("Kontostand der Bank in €", text: $balance, prompt: Text(kind == .card ? "Offenes mit Minus" : "0,00")) } else { Field("Anfangssaldo in €", text: $opening) }
+                if asksBank { Field(isWallet ? loc("Guthaben in €") : loc("Kontostand der Bank in €"), text: $balance, prompt: Text(kind == .card ? "Offenes mit Minus" : "0,00")) } else { Field(loc("Anfangssaldo in €"), text: $opening) }
             } footer: {
-                Text(asksBank ? "Jeder Abruf trägt hier den Stand der Bank ein. Du kannst ihn auch selbst eintragen, zum Beispiel wenn die Seite ihn nicht zeigt." + (kind == .card ? " Was du der Karte schuldest, steht mit Minus." : "") : kind == .wallet ? "Dein Guthaben vor dem ältesten Umsatz, meist 0. Was das Guthaben nicht deckt, gleicht FinanzVault als Umbuchung von Girokonto oder Karte aus." : "Der Kontostand vor dem ältesten Umsatz, den du importierst.").foregroundStyle(.secondary)
+                Text(asksBank ? (isWallet ? loc("Jeder Abruf trägt hier dein Guthaben ein.") : loc("Jeder Abruf trägt hier den Stand der Bank ein.")) + loc(" Du kannst ihn auch selbst eintragen, zum Beispiel wenn die Seite ihn nicht zeigt.") + (kind == .card ? loc(" Was du der Karte schuldest, steht mit Minus.") : "") : kind == .wallet ? loc("Dein Guthaben vor dem ältesten Umsatz, meist 0. Was das Guthaben nicht deckt, gleicht FinanzVault als Umbuchung von Girokonto oder Karte aus.") : loc("Der Kontostand vor dem ältesten Umsatz, den du importierst.")).foregroundStyle(.secondary)
             } }
         }
         .onChange(of: name + "\n" + bank) { if id == nil, !hasChosen { kind = name.lowercased().contains("payback") ? .payback : AppModel.isWallet(name, bank) ? .wallet : .giro } }
         .onAppear {
+            if id == nil, let draft = model.accountDraft {
+                model.accountDraft = nil
+                (name, bank, kind, iban, provider, hasChosen) = (draft.name, draft.bank, draft.kind, draft.iban, draft.provider, true)
+            }
             guard let account = model.fetch(Account.self).first(where: { $0.uid == id }) else { return }
             name = account.name
             original = model.originalName(of: account)
             bank = account.bank
             kind = AccountKind(rawValue: account.kind) ?? .giro
-            opening = Money.plain(model.ledger.opening(of: account))
+            opening = Money.plain(account.isWallet ? account.openingCents : model.ledger.opening(of: account))
             (isFromBank, balance) = (account.bankDay != nil, account.bankDay == nil ? "" : Money.plain(account.bankCents))
             if kind == .card { found = account.plan(model.ledger).terms }
             provider = account.provider
@@ -171,10 +191,17 @@ private struct AccountSheet: View {
             points = account.points.map { "\($0)" } ?? ""
             limit = account.limitCents > 0 ? Money.plain(account.limitCents) : ""
             (billingDay, dueDay, payFrom) = (account.billingDay, account.dueDay, account.payFrom)
+            route = account.route == FetchRoute.psd2.rawValue || model.usesPSD2(account) ? .psd2 : .bank
+            routeBefore = route
+            isFetched = model.hasFinTS(account) || model.psd2Connection(for: account) != nil
+            for way in [FetchRoute.bank, .psd2] { routeNotes[way] = model.routeNote(way, for: account) }
         }
     }
 
-    private var canAskBank: Bool { kind != .cash && kind != .payback && kind != .wallet && !AppModel.isWallet(name, bank) }
+    private var canAskBank: Bool { kind != .cash && kind != .payback }
+    private var isWallet: Bool { kind == .wallet || kind != .card && AppModel.isWallet(name, bank) }
+    /// A card without either way comes from the web page or a file.
+    private var asksRoute: Bool { id != nil && canAskBank && !isWallet && (kind != .card || isFetched) }
     private var asksBank: Bool { canAskBank && isFromBank }
 
     private func dayPicker(_ title: String, _ day: Binding<Int>, _ found: Int?) -> some View {
@@ -206,6 +233,7 @@ private struct AccountSheet: View {
             account.iban = IBAN.clean(iban)
             setCard(account)
             setBalance(account)
+            if asksRoute, route != routeBefore { model.setRoute(route, of: [account.uid]) }
         } else {
             let account = Account(name: name, bank: bank, kind: kind, openingCents: cents)
             account.provider = provider
@@ -237,14 +265,14 @@ private struct BookingSheet: View {
     @State private var category: UUID?
 
     var body: some View {
-        FormSheet(title: "Neuer Umsatz", confirm: "Erfassen",
+        FormSheet(title: loc("Neuer Umsatz"), confirm: loc("Erfassen"),
                   valid: (Money.parse(amount) ?? 0) > 0 && !payee.isEmpty && account != nil, action: save) {
             Section {
                 Picker("Art", selection: $isExpense) { Text("Ausgabe").tag(true); Text("Einnahme").tag(false) }
                     .pickerStyle(.segmented)
-                Field("Betrag in €", text: $amount, prompt: Text("0,00"))
+                Field(loc("Betrag in €"), text: $amount, prompt: Text("0,00"))
                 Field("Name", text: $payee, prompt: Text("Empfänger oder Absender"))
-                Field("Zweck", text: $purpose, prompt: Text("Optional"))
+                Field(loc("Zweck"), text: $purpose, prompt: Text("Optional"))
             }
             Section {
                 DatePicker("Datum", selection: $date, displayedComponents: .date)
@@ -287,14 +315,14 @@ private struct AccountGroupSheet: View {
     var body: some View {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         let taken = trimmed != old && accounts.contains { $0.group == trimmed && !trimmed.isEmpty }
-        FormSheet(title: old == nil ? "Neue Kontogruppe" : "Kontogruppe bearbeiten", confirm: old == nil ? "Anlegen" : "Sichern",
+        FormSheet(title: old == nil ? loc("Neue Kontogruppe") : loc("Kontogruppe bearbeiten"), confirm: old == nil ? loc("Anlegen") : loc("Sichern"),
                   valid: !trimmed.isEmpty && !members.isEmpty && !taken) {
             model.saveAccountGroup(old, name: trimmed, members: members)
         } content: {
             Section {
                 Field("Name", text: $name, prompt: Text("z. B. Sparbücher"))
                 if old == nil, first == nil {
-                    let ideas = [("Sparbücher", AccountKind.savings), ("Kreditkarten", .card)].filter { idea in accounts.contains { $0.kind == idea.1.rawValue && $0.group.isEmpty } }
+                    let ideas = [(loc("Sparbücher"), AccountKind.savings), (loc("Kreditkarten"), .card)].filter { idea in accounts.contains { $0.kind == idea.1.rawValue && $0.group.isEmpty } }
                     if !ideas.isEmpty {
                         LabeledContent("Vorschläge") {
                             ForEach(ideas, id: \.0) { idea in
@@ -349,7 +377,7 @@ private struct GroupSheet: View {
         let tree = CategoryTree(categories)
         // Groups cannot be nested, and transfers do not count as spending.
         let free = categories.filter { $0.uid != id && !$0.isTransfer && tree.children(of: $0.uid).isEmpty }
-        FormSheet(title: id == nil ? "Neue Gruppe" : "Gruppe bearbeiten", confirm: id == nil ? "Anlegen" : "Sichern",
+        FormSheet(title: id == nil ? loc("Neue Gruppe") : loc("Gruppe bearbeiten"), confirm: id == nil ? loc("Anlegen") : loc("Sichern"),
                   valid: !name.trimmingCharacters(in: .whitespaces).isEmpty) {
             model.saveGroup(id, name: name.trimmingCharacters(in: .whitespaces), symbol: symbol, slot: slot, members: members)
         } content: {
@@ -408,13 +436,13 @@ private struct CategorySheet: View {
     private var hasChildren: Bool { id.map { !tree.children(of: $0).isEmpty } ?? false }
 
     var body: some View {
-        FormSheet(title: id == nil ? (under == nil ? "Neue Kategorie" : "Neue Unterkategorie") : "Kategorie bearbeiten", confirm: id == nil ? "Anlegen" : "Sichern",
+        FormSheet(title: id == nil ? (under == nil ? loc("Neue Kategorie") : loc("Neue Unterkategorie")) : loc("Kategorie bearbeiten"), confirm: id == nil ? loc("Anlegen") : loc("Sichern"),
                   valid: !name.trimmingCharacters(in: .whitespaces).isEmpty && (budget.isEmpty || (Money.parse(budget) ?? -1) >= 0),
                   action: save) {
             Section {
                 Field("Name", text: $name)
                 if hasChildren {
-                    LabeledContent("Gehört zu", value: "Hauptkategorie")
+                    LabeledContent("Gehört zu", value: loc("Hauptkategorie"))
                 } else {
                     Picker("Gehört zu", selection: $parent) {
                         Text("Hauptkategorie").tag(UUID?.none)
@@ -428,7 +456,7 @@ private struct CategorySheet: View {
                 }
             }
             Section {
-                Field("Budget in €", text: $budget, prompt: Text("Keins"))
+                Field(loc("Budget in €"), text: $budget, prompt: Text("Keins"))
                 Picker("Gilt", selection: $isTotal) {
                     Text("Pro Monat").tag(false)
                     Text("Gesamt").tag(true)
@@ -444,8 +472,8 @@ private struct CategorySheet: View {
                     }
                 }
             } footer: {
-                Text(isTotal ? "Eine Summe für alles, zum Beispiel für einen Urlaub. Jeder Umsatz dieser Kategorie wird davon abgezogen.\(hasChildren ? " Unterkategorien zählen mit." : "")"
-                     : "Beginnt jeden Monat neu.\(hasChildren ? " Unterkategorien zählen mit." : "")").foregroundStyle(.secondary)
+                Text(isTotal ? "Eine Summe für alles, zum Beispiel für einen Urlaub. Jeder Umsatz dieser Kategorie wird davon abgezogen.\(hasChildren ? loc(" Unterkategorien zählen mit.") : "")"
+                     : "Beginnt jeden Monat neu.\(hasChildren ? loc(" Unterkategorien zählen mit.") : "")").foregroundStyle(.secondary)
             }
             Section {
                 TextField("Stichwörter", text: $keywords, prompt: Text("Mit Komma getrennt"), axis: .vertical)

@@ -16,6 +16,11 @@ enum StatementPeriod: Hashable {
     }
 }
 
+enum StatementKind: String, CaseIterable {
+    case all = "Alle anzeigen", statements = "Kontoauszüge", notices = "Mitteilungen"
+    func contains(_ item: StatementInfo) -> Bool { self == .all || item.isNotice == (self == .notices) }
+}
+
 enum StatementStatus: String, CaseIterable {
     case all = "Alle anzeigen", new = "Neu", open = "Nicht in Paperless", sent = "In Paperless"
     func contains(_ item: StatementInfo) -> Bool {
@@ -64,7 +69,7 @@ struct StatementFilters: View {
         let used = Set(book.list.compactMap(\.account)), years = Set(book.list.map { Day.calendar.component(.year, from: $0.day) }).sorted(by: >)
         ScrollView(.horizontal) {
             HStack(spacing: Space.lg) {
-                filter("Zeitraum") {
+                filter(loc("Zeitraum")) {
                     Picker("Zeitraum", selection: .init(get: { book.period }, set: { if $0 == .custom { choosing = true } else { book.period = $0 } })) {
                         Text("Alle anzeigen").tag(StatementPeriod.all)
                         Text("Letzte 3 Monate").tag(StatementPeriod.quarter)
@@ -74,8 +79,9 @@ struct StatementFilters: View {
                         Text("Jahr oder Datum eingeben …").tag(StatementPeriod.custom)
                     }
                 }
-                filter("Status") { Picker("Status", selection: $book.status) { ForEach(StatementStatus.allCases, id: \.self) { Text($0.rawValue).tag($0) } } }
-                filter("Konto") {
+                if book.list.contains(where: \.isNotice) { filter(loc("Art")) { Picker("Art", selection: $book.kind) { ForEach(StatementKind.allCases, id: \.self) { Text(loc(key: $0.rawValue)).tag($0) } } } }
+                filter(loc("Status")) { Picker("Status", selection: $book.status) { ForEach(StatementStatus.allCases, id: \.self) { Text(loc(key: $0.rawValue)).tag($0) } } }
+                filter(loc("Konto")) {
                     Picker("Konto", selection: $book.account) {
                         Text("Alle anzeigen").tag(UUID?.none)
                         ForEach(accounts.filter { used.contains($0.uid) }) { Text($0.name).tag(Optional($0.uid)) }
@@ -135,17 +141,17 @@ struct StatementGallery<Choices: View>: View {
     var body: some View {
         let book = model.statements, groups = StatementGroup.make(book.shown, accounts: accounts)
         // A closed box is passed over by the arrow keys and by ⇧.
-        let open = groups.filter { !isClosed($0) }, items = open.flatMap(\.items)
+        let open = groups.filter { !isClosed($0) }.flatMap { group in group.parts.map(group.only) }, items = open.flatMap(\.items)
         ScrollViewReader { reader in
             ScrollView {
                 // Not lazy: a box says how tall it is only once it is there. The pages inside load by themselves.
                 VStack(spacing: Space.lg) {
                     // With one account chosen above there is nothing to keep apart.
-                    if book.account != nil { ForEach(groups) { pages($0, items) } } else { ForEach(groups) { group in
+                    if book.account != nil { ForEach(groups) { parts($0, items) } } else { ForEach(groups) { group in
                         VStack(alignment: .leading, spacing: Space.lg) {
                             Button { toggle(group) } label: { StatementGroupTitle(group: group, isOpen: !isClosed(group)).contentShape(.rect) }
                                 .buttonStyle(.plain).help(isClosed(group) ? "Auszüge zeigen" : "Auszüge einklappen")
-                            if !isClosed(group) { pages(group, items) }
+                            if !isClosed(group) { parts(group, items) }
                         }
                         .padding(.horizontal, inset).padding(.vertical, Space.lg)
                         .frame(maxWidth: .infinity, alignment: .topLeading)
@@ -175,6 +181,17 @@ struct StatementGallery<Choices: View>: View {
             }
             .onDeleteCommand { delete(Set(book.chosen.map(\.id))) }
             #endif
+        }
+    }
+
+    /// Statements and other letters of one account, apart. A title only where there are both, or letters alone.
+    @ViewBuilder private func parts(_ group: StatementGroup, _ items: [StatementInfo]) -> some View {
+        let parts = group.parts
+        ForEach(parts) { part in
+            VStack(alignment: .leading, spacing: Space.md) {
+                if parts.contains(where: \.isNotice) { StatementPartTitle(part: part) }
+                pages(group.only(part), items)
+            }
         }
     }
 
@@ -220,6 +237,20 @@ struct StatementGallery<Choices: View>: View {
     #endif
 }
 
+/// "Mitteilungen 4", inside the box of an account.
+struct StatementPartTitle: View {
+    let part: StatementGroup.Part
+    var body: some View {
+        HStack(spacing: Space.sm) {
+            Image(systemName: part.isNotice ? "envelope" : "doc.text").accessibilityHidden(true)
+            Text(part.title).fontWeight(.medium)
+            Text("\(part.items.count)").monospacedDigit()
+        }
+        .font(.app(.callout)).foregroundStyle(.secondary)
+        .accessibilityElement(children: .combine).accessibilityAddTraits(.isHeader)
+    }
+}
+
 /// Account, number of statements, and how many are new, above the statements of one account.
 struct StatementGroupTitle: View {
     @Environment(AppModel.self) private var model
@@ -234,7 +265,7 @@ struct StatementGroupTitle: View {
             Text(group.title).font(.app(.headline)).foregroundStyle(Color.primary).lineLimit(1)
             if new > 0 { NewDot() }
             Spacer(minLength: Space.sm)
-            Text((group.items.count == 1 ? "1 Auszug" : "\(group.items.count) Auszüge") + (new > 0 ? ", \(new) neu" : "")).font(.app(.callout)).foregroundStyle(.secondary).lineLimit(1)
+            Text(StatementGroup.count(group.items) + (new > 0 ? loc(", \(new) neu") : "")).font(.app(.callout)).foregroundStyle(.secondary).lineLimit(1)
             if let isOpen { Image(systemName: "chevron.right").font(.app(.callout)).foregroundStyle(.secondary).rotationEffect(.degrees(isOpen ? 90 : 0)).accessibilityHidden(true) }
         }
         .textCase(nil)

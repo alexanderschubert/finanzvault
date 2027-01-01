@@ -167,7 +167,7 @@ struct MonthView: View {
 
     private var name: String { data.month.formatted(.dateTime.month(.wide)) }
     /// The plan knows what still comes, so it wins over the plain difference.
-    private var left: (title: String, cents: Int) { data.planFree.map { ("Frei laut Plan", $0) } ?? ("Übrig", data.income + data.expense) }
+    private var left: (title: String, cents: Int) { data.planFree.map { (loc("Frei laut Plan"), $0) } ?? (loc("Übrig"), data.income + data.expense) }
 
     var body: some View {
         switch family {
@@ -178,9 +178,9 @@ struct MonthView: View {
                 Text(left.title).font(.caption).foregroundStyle(.secondary)
                 Spacer(minLength: 8)
                 HStack {
-                    value("Einnahmen", data.income)
+                    value(loc("Einnahmen"), data.income)
                     Spacer()
-                    value("Ausgaben", data.expense)
+                    value(loc("Ausgaben"), data.expense)
                 }
             }
         #if os(iOS)
@@ -307,10 +307,10 @@ struct MetersView: View {
 
     private func note(_ item: WidgetSnapshot.Meter) -> String {
         if isLoans {
-            if item.cents <= 0 { return "abbezahlt" }
-            return "\(percent(item)) % getilgt" + (item.end.map { ", bis \($0.formatted(.dateTime.month(.abbreviated).year()))" } ?? "")
+            if item.cents <= 0 { return loc("abbezahlt") }
+            return loc("\(percent(item)) % getilgt") + (item.end.map { loc(", bis \($0.formatted(.dateTime.month(.abbreviated).year()))") } ?? "")
         }
-        return isOver(item) ? "\(Money.format(item.cents - item.whole)) drüber" : "\(Money.format(item.whole - item.cents)) übrig"
+        return isOver(item) ? loc("\(Money.format(item.cents - item.whole)) drüber") : loc("\(Money.format(item.whole - item.cents)) übrig")
     }
 }
 

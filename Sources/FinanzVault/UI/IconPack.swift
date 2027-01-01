@@ -1,3 +1,4 @@
+import FinanzVaultKit
 import SwiftUI
 
 /// How the symbols of pages and categories look, chosen in Settings > Appearance.
@@ -7,8 +8,8 @@ enum IconPack: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .lines: "Linien"; case .filled: "Gefüllt"; case .duo: "Zweifarbig"
-        case .tiles: "Kacheln"; case .circles: "Kreise"; case .bank: "Bank"
+        case .lines: loc("Linien"); case .filled: loc("Gefüllt"); case .duo: loc("Zweifarbig")
+        case .tiles: loc("Kacheln"); case .circles: loc("Kreise"); case .bank: loc("Bank")
         }
     }
 
@@ -90,11 +91,11 @@ extension PackIcon {
 /// The symbols for a category, in groups that fit the money of a household.
 enum CategorySymbols {
     static let groups: [(title: String, symbols: [String])] = [
-        ("Geld", ["tag", "folder", "eurosign.circle", "banknote", "creditcard", "building.columns", "chart.line.uptrend.xyaxis", "percent", "briefcase", "arrow.left.arrow.right", "lock.shield", "umbrella"]),
-        ("Zuhause", ["house", "bed.double", "sofa", "bolt", "drop", "flame", "wifi", "phone", "wrench.and.screwdriver", "leaf", "key", "washer"]),
-        ("Einkaufen", ["cart", "basket", "bag", "tshirt", "gift", "fork.knife", "cup.and.saucer", "birthday.cake", "shippingbox", "desktopcomputer", "iphone", "scissors"]),
-        ("Unterwegs", ["tram", "car", "fuelpump", "bus", "bicycle", "airplane", "parkingsign.circle", "suitcase", "map", "tent"]),
-        ("Leben", ["ticket", "film", "tv", "music.note", "gamecontroller", "book", "graduationcap", "figure.run", "cross.case", "pills", "heart", "stroller", "pawprint", "doc.text"]),
+        (loc("Geld"), ["tag", "folder", "eurosign.circle", "banknote", "creditcard", "building.columns", "chart.line.uptrend.xyaxis", "percent", "briefcase", "arrow.left.arrow.right", "lock.shield", "umbrella"]),
+        (loc("Zuhause"), ["house", "bed.double", "sofa", "bolt", "drop", "flame", "wifi", "phone", "wrench.and.screwdriver", "leaf", "key", "washer"]),
+        (loc("Einkaufen"), ["cart", "basket", "bag", "tshirt", "gift", "fork.knife", "cup.and.saucer", "birthday.cake", "shippingbox", "desktopcomputer", "iphone", "scissors"]),
+        (loc("Unterwegs"), ["tram", "car", "fuelpump", "bus", "bicycle", "airplane", "parkingsign.circle", "suitcase", "map", "tent"]),
+        (loc("Leben"), ["ticket", "film", "tv", "music.note", "gamecontroller", "book", "graduationcap", "figure.run", "cross.case", "pills", "heart", "stroller", "pawprint", "doc.text"]),
     ]
 }
 

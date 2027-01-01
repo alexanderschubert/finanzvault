@@ -94,12 +94,12 @@ struct ReportsPage: View {
         let picked = hovered.flatMap { day in months.last { $0.month <= day } }
         let income = picked?.income ?? months.reduce(0) { $0 + $1.income }
         let expense = picked?.expense ?? months.reduce(0) { $0 + $1.expense }
-        let title = picked.map { $0.month.formatted(.dateTime.month(.wide).year().locale(german)) } ?? "Letzte \(count) Monate"
+        let title = picked.map { $0.month.formatted(.dateTime.month(.wide).year().locale(german)) } ?? loc("Letzte \(count) Monate")
         return Card(title: title, name: "months", area: "reports") {
             HStack(spacing: narrow ? Space.md : Space.xxl) {
-                LegendValue(title: "Einnahmen", cents: income, color: Tone.incomeBar)
-                LegendValue(title: "Ausgaben", cents: expense, color: Tone.expenseBar, flow: .out)
-                LegendValue(title: "Übrig", cents: income - expense)
+                LegendValue(title: loc("Einnahmen"), cents: income, color: Tone.incomeBar)
+                LegendValue(title: loc("Ausgaben"), cents: expense, color: Tone.expenseBar, flow: .out)
+                LegendValue(title: loc("Übrig"), cents: income - expense)
             }
             MonthBars(months: months, hovered: $hovered, height: 220)
         }
@@ -108,7 +108,7 @@ struct ReportsPage: View {
     private func categoryCard(_ spending: [(key: UUID?, value: Int)], _ detail: [UUID?: Int], _ ledger: Ledger) -> some View {
         let top = max(1, spending.first?.value ?? 1)
         let total = max(1, spending.reduce(0) { $0 + $1.value })
-        return Card(title: "Wofür das Geld ausgegeben wurde", name: "categories", area: "reports") {
+        return Card(title: loc("Wofür das Geld ausgegeben wurde"), name: "categories", area: "reports") {
             if spending.isEmpty { Text("Keine Ausgaben in diesem Zeitraum.").foregroundStyle(.secondary) }
             Flex(vertical: .top, spacing: Space.xxl, lines: Space.xl) {
               if !spending.isEmpty {
@@ -149,7 +149,7 @@ struct ReportsPage: View {
         return Button { model.show(id.map(BookingFilter.category) ?? .uncategorized) } label: {
             HStack(spacing: Space.md) {
                 if isChild { Color.clear.frame(width: 32, height: 20) } else { CategoryTile(category: category) }
-                Text(category?.name ?? "Ohne Kategorie").foregroundStyle(isChild ? .secondary : .primary)
+                Text(category?.name ?? loc("Ohne Kategorie")).foregroundStyle(isChild ? .secondary : .primary)
                     .frame(width: narrow ? nil : Space.text(120), alignment: .leading).lineLimit(1)
                     .frame(maxWidth: narrow ? .infinity : nil, alignment: .leading)
                 if !narrow { GeometryReader { proxy in

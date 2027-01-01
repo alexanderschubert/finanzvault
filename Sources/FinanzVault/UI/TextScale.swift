@@ -1,3 +1,4 @@
+import FinanzVaultKit
 import SwiftUI
 
 /// The size of all text in the app. macOS has no system setting that apps
@@ -8,10 +9,10 @@ enum TextScale: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .small: "Klein"
-        case .medium: "Mittel"
-        case .large: "Groß"
-        case .huge: "Sehr groß"
+        case .small: loc("Klein")
+        case .medium: loc("Mittel")
+        case .large: loc("Groß")
+        case .huge: loc("Sehr groß")
         }
     }
     /// 1 is the size of Apple's own Mac apps.

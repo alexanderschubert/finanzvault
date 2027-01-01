@@ -30,7 +30,7 @@ struct CategoriesPage: View {
         .navigationSubtitle("Ausgaben und Budgets in diesem Monat")
         .toolbar {
             ToolbarItem {
-                Button("Umsätze zuordnen", systemImage: "tray.and.arrow.down") { model.sheet = .assign }
+                Button("Umsätze zuordnen", systemImage: "tag") { model.sheet = .assign }
                     .help("Umsätze ohne Kategorie nach Empfänger zuordnen (⌥⌘Z)")
             }
             ToolbarItem {
@@ -127,7 +127,7 @@ struct CategoriesPage: View {
     @ViewBuilder
     private func budget(_ category: SpendCategory, _ spent: Int) -> some View {
         BudgetBar(spent: spent, budget: category.budgetCents, color: CategoryColor.color(category.colorSlot))
-        Text(category.isTotalBudget ? "von \(Money.format(category.budgetCents)) gesamt, \(spent > category.budgetCents ? "\(Money.format(spent - category.budgetCents)) darüber" : "noch \(Money.format(category.budgetCents - spent))")"
+        Text(category.isTotalBudget ? "von \(Money.format(category.budgetCents)) gesamt, \(spent > category.budgetCents ? loc("\(Money.format(spent - category.budgetCents)) darüber") : loc("noch \(Money.format(category.budgetCents - spent))"))"
              : spent > category.budgetCents ? "\(Money.format(spent - category.budgetCents)) über dem Budget"
              : "noch \(Money.format(category.budgetCents - spent)) von \(Money.format(category.budgetCents))")
             .foregroundStyle(spent > category.budgetCents ? AnyShapeStyle(Tone.warning) : AnyShapeStyle(.secondary))
@@ -144,9 +144,9 @@ private struct DeletesCategory: ViewModifier {
         let children = doomed.map { d in model.fetch(SpendCategory.self).filter { $0.parentID == d.uid }.count } ?? 0
         content.confirmationDialog("„\(doomed?.name ?? "")“ löschen?", isPresented: .init(get: { doomed != nil }, set: { if !$0 { doomed = nil } }), titleVisibility: .visible) {
             Button(children > 0 ? "Nur diese Kategorie löschen" : "Kategorie löschen", role: .destructive) { delete(withChildren: false) }
-            if children > 0 { Button("Mit \(children == 1 ? "1 Unterkategorie" : "\(children) Unterkategorien") löschen", role: .destructive) { delete(withChildren: true) } }
+            if children > 0 { Button("Mit \(children == 1 ? loc("1 Unterkategorie") : loc("\(children) Unterkategorien")) löschen", role: .destructive) { delete(withChildren: true) } }
         } message: {
-            Text("Die Umsätze bleiben erhalten und haben danach keine Kategorie mehr. Budget und Stichwörter gehen verloren, Regeln für sie ruhen.\(children > 0 ? " Löschst du nur diese, werden ihre Unterkategorien zu Hauptkategorien." : "")")
+            Text("Die Umsätze bleiben erhalten und haben danach keine Kategorie mehr. Budget und Stichwörter gehen verloren, Regeln für sie ruhen.\(children > 0 ? loc(" Löschst du nur diese, werden ihre Unterkategorien zu Hauptkategorien.") : "")")
         }
     }
 

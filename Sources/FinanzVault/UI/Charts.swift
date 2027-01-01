@@ -10,10 +10,10 @@ struct MonthBars: View {
 
     var body: some View {
         Chart(months) { month in
-            bar(month.month, month.income, "Einnahmen")
-            bar(month.month, month.expense, "Ausgaben")
+            bar(month.month, month.income, loc("Einnahmen"))
+            bar(month.month, month.expense, loc("Ausgaben"))
         }
-        .chartForegroundStyleScale(["Einnahmen": Tone.incomeBar, "Ausgaben": Tone.expenseBar])
+        .chartForegroundStyleScale([loc("Einnahmen"): Tone.incomeBar, loc("Ausgaben"): Tone.expenseBar])
         .chartLegend(.hidden)
         .chartXSelection(value: $hovered)
         .chartYAxis { AxisMarks(values: .automatic(desiredCount: 4)) { AxisGridLine(); AxisValueLabel(format: euros).font(.app(.caption)) } }
@@ -64,12 +64,12 @@ struct CategoryRing: View {
         let keep = sorted.count == 6 ? 6 : 5
         var result = sorted.prefix(keep).map { id, cents in
             let c = id.flatMap { categories[$0] }
-            return Slice(id: id?.uuidString ?? "none", name: c?.name ?? "Ohne Kategorie", cents: cents,
+            return Slice(id: id?.uuidString ?? "none", name: c?.name ?? loc("Ohne Kategorie"), cents: cents,
                          color: c.map { CategoryColor.color($0.colorSlot) } ?? Color(light: 0x94A0B2, dark: 0x748195),
                          filter: id.map(BookingFilter.category) ?? .uncategorized)
         }
         let rest = sorted.dropFirst(keep).reduce(0) { $0 + $1.value }
-        if rest > 0 { result.append(.init(id: "rest", name: "Andere", cents: rest, color: Color(light: 0xCBD3DF, dark: 0x566174), filter: nil)) }
+        if rest > 0 { result.append(.init(id: "rest", name: loc("Andere"), cents: rest, color: Color(light: 0xCBD3DF, dark: 0x566174), filter: nil)) }
         return result
     }
 
@@ -140,7 +140,7 @@ struct DebtChart: View {
     var body: some View {
         let point = hovered.flatMap { day in points.last { $0.date <= day } }
         VStack(alignment: .leading, spacing: Space.md) {
-            LegendValue(title: point.map { "Restschuld \($0.date.formatted(.dateTime.month(.wide).year().locale(german)))" } ?? "Restschuld heute",
+            LegendValue(title: point.map { loc("Restschuld \($0.date.formatted(.dateTime.month(.wide).year().locale(german)))") } ?? loc("Restschuld heute"),
                         cents: point?.cents ?? points.first?.cents ?? 0, flow: .out)
             Chart(points) { p in
                 AreaMark(x: .value("Monat", p.date), y: .value("Restschuld", Double(p.cents) / 100))

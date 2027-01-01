@@ -4,11 +4,11 @@ import Foundation
 public struct StatementPlan: Codable, Equatable, Sendable {
     public enum Source: String, Codable, CaseIterable, Sendable {
         case website, bank, downloads
-        public var title: String { switch self { case .website: "Webseite"; case .bank: "Bankzugang (FinTS)"; case .downloads: "Download-Ordner" } }
+        public var title: String { switch self { case .website: loc("Webseite"); case .bank: loc("Bankzugang (FinTS)"); case .downloads: loc("Download-Ordner") } }
     }
     public enum Rhythm: String, Codable, CaseIterable, Sendable {
         case never, daily, weekly, monthly
-        public var title: String { switch self { case .never: "nie"; case .daily: "einmal am Tag"; case .weekly: "einmal pro Woche"; case .monthly: "einmal im Monat" } }
+        public var title: String { switch self { case .never: loc("nie"); case .daily: loc("einmal am Tag"); case .weekly: loc("einmal pro Woche"); case .monthly: loc("einmal im Monat") } }
         var step: (Calendar.Component, Int)? { switch self { case .never: nil; case .daily: (.day, 1); case .weekly: (.day, 7); case .monthly: (.month, 1) } }
     }
     public var isOn = false, source = Source.website, address = "", rhythm = Rhythm.monthly
@@ -32,6 +32,15 @@ public struct StatementPlan: Codable, Equatable, Sendable {
         guard isOn, source != .downloads, source != .website || url != nil, let step = rhythm.step else { return false }
         guard let looked, let next = Day.calendar.date(byAdding: step.0, value: step.1, to: Day.calendar.startOfDay(for: looked)) else { return true }
         return now >= next
+    }
+
+    /// The postbox of a savings bank. All of them share one system, so it is at the same place everywhere.
+    public static func postbox(of url: URL) -> URL? {
+        guard let host = url.host()?.lowercased(), isSavingsBank(host) else { return nil }
+        return URL(string: "https://\(host)/de/home/onlinebanking/e_postfach.html")
+    }
+    public static func isSavingsBank(_ host: String) -> Bool {
+        host.contains("sparkasse") || ["haspa.de", "sskm.de", "kskbb.de", "ksk-koeln.de", "lzo.com", "nospa.de"].contains { host == $0 || host.hasSuffix("." + $0) } || host.contains(/(^|\.)(ksk|spk|ssk)-/)
     }
 
     /// The website of a few banks, as a start. Everyone else types it once.

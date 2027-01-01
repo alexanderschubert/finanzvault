@@ -30,9 +30,9 @@ public struct PlannedOrder: Codable, Equatable, Identifiable, Sendable {
     }
 
     public var rhythm: String {
-        guard let unit else { return "Einmal" }
+        guard let unit else { return loc("Einmal") }
         if let known = StandingOrder.Rhythm.allCases.first(where: { $0.unit == unit && $0.count == count }) { return known.title }
-        return "Alle \(count) \(unit == "W" ? "Wochen" : "Monate")"
+        return loc("Alle \(count) \(unit == "W" ? loc("Wochen") : loc("Monate"))")
     }
 
     /// What a standing order costs in an average month, 0 for a single transfer.
@@ -98,7 +98,7 @@ extension BankClient {
                 }
             }
         }
-        guard asked else { throw BankError.unsupported("Geplante Zahlungen") }
+        guard asked else { throw BankError.unsupported(loc("Geplante Zahlungen")) }
         return out
     }
 }

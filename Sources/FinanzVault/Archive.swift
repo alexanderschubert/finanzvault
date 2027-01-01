@@ -23,7 +23,13 @@ nonisolated struct Archive: Codable, Sendable {
     /// Pending transactions. Older versions leave them out without harm, so they
     /// need no new version of the file: nil means "written by an older version".
     var pending: [PendingRecord]?
+    /// Pictures the person chose for banks. The same: nil means "written by an older version".
+    var logos: [LogoRecord]?
+    /// Points that came and went, never money. The same.
+    var pointEntries: [PointRecord]?
 
+    struct PointRecord: Codable { var uid: UUID, accountID: UUID, date: Date, title: String, detail: String, points: Int }
+    struct LogoRecord: Codable { var uid: UUID, provider: String, picture: Data }
     struct AccountRecord: Codable {
         var uid: UUID, name: String, bank: String, kind: String, openingCents: Int, createdAt: Date, provider: String?
         var limitCents: Int?, billingDay: Int?, dueDay: Int?, payFrom: UUID?, iban: String?, group: String?
@@ -31,6 +37,8 @@ nonisolated struct Archive: Codable, Sendable {
         var points: Int?, pointsDay: Date?
         /// The same: `openingCents` keeps the balance until the next fetch.
         var bankCents: Int?, bankDay: Date?
+        /// nil means FinTS, so it is only there when PSD2 was chosen.
+        var route: String?
     }
     struct BookingRecord: Codable {
         var uid: UUID, date: Date, payee: String, purpose: String, cents: Int, note: String, isDone: Bool
@@ -100,8 +108,8 @@ nonisolated enum StoreError: LocalizedError {
     case newer, exists
     var errorDescription: String? {
         switch self {
-        case .newer: "Diese Datei stammt aus einer neueren Version von FinanzVault."
-        case .exists: "Es gibt schon eine Datenbank."
+        case .newer: loc("Diese Datei stammt aus einer neueren Version von FinanzVault.")
+        case .exists: loc("Es gibt schon eine Datenbank.")
         }
     }
 }
@@ -111,7 +119,7 @@ extension Archive {
         accounts = try context.fetch(FetchDescriptor<Account>()).map {
             .init(uid: $0.uid, name: $0.name, bank: $0.bank, kind: $0.kind, openingCents: $0.openingCents, createdAt: $0.createdAt, provider: $0.provider,
                   limitCents: $0.limitCents, billingDay: $0.billingDay, dueDay: $0.dueDay, payFrom: $0.payFrom, iban: $0.iban, group: $0.group, points: $0.points, pointsDay: $0.pointsDay,
-                  bankCents: $0.bankDay == nil ? nil : $0.bankCents, bankDay: $0.bankDay)
+                  bankCents: $0.bankDay == nil ? nil : $0.bankCents, bankDay: $0.bankDay, route: $0.route.isEmpty ? nil : $0.route)
         }
         bookings = try context.fetch(FetchDescriptor<Booking>()).map(BookingRecord.init)
         categories = try context.fetch(FetchDescriptor<SpendCategory>()).map {
@@ -134,6 +142,8 @@ extension Archive {
         recurring = try context.fetch(FetchDescriptor<Recurring>()).map(RecurringRecord.init)
         contracts = try context.fetch(FetchDescriptor<Contract>()).map(ContractRecord.init)
         pending = try context.fetch(FetchDescriptor<Pending>()).map(PendingRecord.init)
+        pointEntries = try context.fetch(FetchDescriptor<PointEntry>()).map { .init(uid: $0.uid, accountID: $0.accountID, date: $0.date, title: $0.title, detail: $0.detail, points: $0.points) }
+        logos = try context.fetch(FetchDescriptor<BankLogo>()).map { .init(uid: $0.uid, provider: $0.provider, picture: $0.picture) }
         rules = try context.fetch(FetchDescriptor<Rule>()).map {
             .init(uid: $0.uid, rank: $0.rank, isActive: $0.isActive, categoryID: $0.categoryID, needsAll: $0.needsAll, conditions: $0.conditions, name: $0.name)
         }
@@ -146,6 +156,7 @@ extension Archive {
             (a.limitCents, a.billingDay, a.dueDay, a.payFrom) = (r.limitCents ?? 0, r.billingDay ?? 0, r.dueDay ?? 0, r.payFrom)
             (a.iban, a.group) = (r.iban ?? "", r.group ?? "")
             (a.points, a.pointsDay) = (r.points, r.pointsDay)
+            a.route = r.route ?? ""
             if let day = r.bankDay, let cents = r.bankCents { (a.bankCents, a.bankDay) = (cents, day) }
             context.insert(a)
         }
@@ -176,6 +187,12 @@ extension Archive {
             context.insert(e)
         }
         (recurring ?? []).forEach { context.insert(Recurring($0)) }
+        for r in pointEntries ?? [] { context.insert(PointEntry(uid: r.uid, account: r.accountID, line: PointLine(date: r.date, title: r.title, detail: r.detail, points: r.points))) }
+        for r in logos ?? [] {
+            let logo = BankLogo(provider: r.provider, picture: r.picture)
+            logo.uid = r.uid
+            context.insert(logo)
+        }
         (contracts ?? []).forEach { context.insert(Contract($0)) }
         (pending ?? []).forEach { context.insert(Pending($0)) }
         (rules ?? []).forEach { context.insert(Rule($0)) }
@@ -247,7 +264,7 @@ enum Store {
     static func makeContainer() -> ModelContainer {
         do {
             return try ModelContainer(for: Account.self, Booking.self, SpendCategory.self, PlanPost.self, Loan.self, LoanExtra.self,
-                                      Recurring.self, Rule.self, Pending.self, Contract.self,
+                                      Recurring.self, Rule.self, Pending.self, Contract.self, BankLogo.self, PointEntry.self,
                                       configurations: ModelConfiguration(isStoredInMemoryOnly: true))
         } catch {
             fatalError("Could not create the in-memory database: \(error)")

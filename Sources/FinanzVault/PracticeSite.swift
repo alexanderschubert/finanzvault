@@ -6,16 +6,18 @@ final class PracticeSite {
     private let listener: NWListener
     var url: URL { URL(string: "http://127.0.0.1:\(listener.port?.rawValue ?? 0)/")! }
 
-    /// `files` are served by path, like "/auszug.pdf".
-    init(_ files: [String: (type: String, attached: String?, data: Data)]) throws {
+    typealias File = (type: String, attached: String?, data: Data)
+
+    /// `files` are served by path, like "/auszug.pdf". `answer` is asked first, with the whole request.
+    init(_ files: [String: File], answer: (@Sendable (String) -> File?)? = nil) throws {
         let settings = NWParameters.tcp
         settings.requiredLocalEndpoint = .hostPort(host: "127.0.0.1", port: .any)
         listener = try NWListener(using: settings)
         listener.newConnectionHandler = { @Sendable connection in
             connection.start(queue: .global())
-            connection.receive(minimumIncompleteLength: 1, maximumLength: 65_536) { @Sendable data, _, _, _ in
-                let path = String(decoding: data ?? Data(), as: UTF8.self).split(separator: " ").dropFirst().first.map(String.init) ?? "/"
-                let file = files[path]
+            Self.read(connection, Data()) { @Sendable data in
+                let text = String(decoding: data, as: UTF8.self), path = text.split(separator: " ").dropFirst().first.map(String.init) ?? "/"
+                let file = answer?(text) ?? files[path]
                 var head = "HTTP/1.1 \(file == nil ? "404 Not Found" : "200 OK")\r\nContent-Type: \(file?.type ?? "text/plain")\r\nContent-Length: \(file?.data.count ?? 0)\r\nConnection: close\r\n"
                 if let name = file?.attached { head += "Content-Disposition: attachment; filename=\"\(name)\"\r\n" }
                 connection.send(content: Data((head + "\r\n").utf8) + (file?.data ?? Data()), contentContext: .finalMessage, isComplete: true, completion: .contentProcessed { @Sendable _ in
@@ -23,6 +25,15 @@ final class PracticeSite {
                     DispatchQueue.global().asyncAfter(deadline: .now() + 2) { connection.cancel() }
                 })
             }
+        }
+    }
+
+    /// What a form sends may come after the head.
+    nonisolated private static func read(_ connection: NWConnection, _ before: Data, _ done: @escaping @Sendable (Data) -> Void) {
+        connection.receive(minimumIncompleteLength: 1, maximumLength: 65_536) { @Sendable data, _, isOver, error in
+            let all = before + (data ?? Data()), parts = String(decoding: all, as: UTF8.self).components(separatedBy: "\r\n\r\n")
+            let length = parts[0].firstMatch(of: /(?i)content-length:\s*(\d+)/).flatMap { Int($0.1) } ?? 0
+            if isOver || error != nil || data == nil || parts.count > 1 && parts.dropFirst().joined().utf8.count >= length { done(all) } else { read(connection, all, done) }
         }
     }
 

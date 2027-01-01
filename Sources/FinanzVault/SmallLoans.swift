@@ -11,11 +11,11 @@ enum SmallLoans {
 
     static func step(_ days: Int) -> String {
         switch days {
-        case 0: "jeden Monat"
-        case 7: "jede Woche"
-        case 14: "alle 2 Wochen"
-        case 28: "alle 4 Wochen"
-        default: "alle \(days) Tage"
+        case 0: loc("jeden Monat")
+        case 7: loc("jede Woche")
+        case 14: loc("alle 2 Wochen")
+        case 28: loc("alle 4 Wochen")
+        default: loc("alle \(days) Tage")
         }
     }
 }
@@ -28,12 +28,12 @@ struct LoanFacts: View {
     static func hasMore(_ f: LoanDraft.Fields) -> Bool { f.account != nil || ![f.reference, f.customer, f.contact, f.note].allSatisfy(\.isEmpty) }
 
     var body: some View {
-        Card(title: "Angaben", name: "loan-facts", area: "loan") {
+        Card(title: loc("Angaben"), name: "loan-facts", area: "loan") {
             ForEach(lines, id: \.0) { title, text in
                 HStack(alignment: .firstTextBaseline, spacing: Space.md) {
                     Text(title).foregroundStyle(.secondary)
                     Spacer(minLength: Space.sm)
-                    if title == "Kontakt", let link { Link(text, destination: link).lineLimit(1) } else { Text(text).textSelection(.enabled).multilineTextAlignment(.trailing) }
+                    if title == loc("Kontakt"), let link { Link(text, destination: link).lineLimit(1) } else { Text(text).textSelection(.enabled).multilineTextAlignment(.trailing) }
                 }
             }
             if !fields.note.isEmpty { Text(fields.note).textSelection(.enabled).frame(maxWidth: .infinity, alignment: .leading) }
@@ -42,10 +42,10 @@ struct LoanFacts: View {
 
     private var lines: [(String, String)] {
         let f = fields
-        return [("Anbieter", f.lender), ("Händler", f.isSmall ? f.shop : ""), ("Gekauft am", f.isSmall ? f.boughtOn.map(Day.text) ?? "" : ""),
-                ("Kaufbetrag", f.isSmall ? Money.parse(f.principal).map { Money.format($0) } ?? "" : ""), ("Effektiver Jahreszins", f.isSmall && !f.rate.isEmpty ? "\(f.rate) %" : ""),
-                (f.isSmall ? "Bestellnummer" : "Vertragsnummer", f.reference), ("Kundennummer", f.customer),
-                ("Abbuchung von", accounts.first { $0.uid == f.account }?.name ?? ""), ("Kontakt", f.contact)].filter { !$0.1.isEmpty }
+        return [(loc("Anbieter"), f.lender), (loc("Händler"), f.isSmall ? f.shop : ""), (loc("Gekauft am"), f.isSmall ? f.boughtOn.map(Day.text) ?? "" : ""),
+                (loc("Kaufbetrag"), f.isSmall ? Money.parse(f.principal).map { Money.format($0) } ?? "" : ""), (loc("Effektiver Jahreszins"), f.isSmall && !f.rate.isEmpty ? "\(f.rate) %" : ""),
+                (f.isSmall ? loc("Bestellnummer") : loc("Vertragsnummer"), f.reference), (loc("Kundennummer"), f.customer),
+                (loc("Abbuchung von"), accounts.first { $0.uid == f.account }?.name ?? ""), (loc("Kontakt"), f.contact)].filter { !$0.1.isEmpty }
     }
 
     private var link: URL? { ContactLink.url(fields.contact) }

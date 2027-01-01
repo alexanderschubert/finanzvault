@@ -18,7 +18,7 @@ public struct BookingDetails: Equatable, Sendable {
         let text = BankStatement.squeeze(text)
         guard text.count > 4, text == text.uppercased() else { return text }
         return text.split(separator: " ").map { word in
-            ["SEPA", "EC", "GAA"].contains(word) ? String(word) : word.lowercased().replacing("ueber", with: "über").capitalized
+            ["SEPA", "EC", "GAA"].contains(word) ? String(word) : word.lowercased().replacing("ueber", with: loc("über")).capitalized
         }.joined(separator: " ")
     }
 

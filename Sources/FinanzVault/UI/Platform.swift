@@ -33,18 +33,18 @@ enum ThisDevice {
     /// "diesem Mac", as in "auf diesem Mac".
     static var name: String {
         #if os(macOS)
-        "diesem Mac"
+        loc("diesem Mac")
         #else
-        UIDevice.current.userInterfaceIdiom == .pad ? "diesem iPad" : "diesem iPhone"
+        UIDevice.current.userInterfaceIdiom == .pad ? loc("diesem iPad") : loc("diesem iPhone")
         #endif
     }
 
     /// "dieses Macs", as in "im Schlüsselbund dieses Macs".
     static var owner: String {
         #if os(macOS)
-        "dieses Macs"
+        loc("dieses Macs")
         #else
-        UIDevice.current.userInterfaceIdiom == .pad ? "dieses iPads" : "dieses iPhones"
+        UIDevice.current.userInterfaceIdiom == .pad ? loc("dieses iPads") : loc("dieses iPhones")
         #endif
     }
 
@@ -110,7 +110,7 @@ struct Field: View {
     @Binding var text: String
     var prompt: Text?
 
-    private static let codes: Set<String> = ["IBAN", "Bankleitzahl", "FinTS-Adresse", "Anmeldename", "Registrierungsnummer", "TAN"]
+    private static let codes: Set<String> = ["IBAN", loc("Bankleitzahl"), loc("FinTS-Adresse"), loc("Anmeldename"), loc("Registrierungsnummer"), "TAN"]
 
     init(_ title: String, text: Binding<String>, prompt: Text? = nil) {
         self.title = title
@@ -124,7 +124,7 @@ struct Field: View {
         #else
         LabeledContent(title) {
             TextField(title, text: $text, prompt: prompt).multilineTextAlignment(.trailing)
-                .keyboardType(title.contains("€") || title.contains("%") ? .numbersAndPunctuation : title == "Bankleitzahl" ? .numberPad : title == "FinTS-Adresse" ? .URL : .default)
+                .keyboardType(title.contains("€") || title.contains("%") ? .numbersAndPunctuation : title == loc("Bankleitzahl") ? .numberPad : title == loc("FinTS-Adresse") ? .URL : .default)
                 // Codes and names of an access are no words to correct.
                 .autocorrectionDisabled(Self.codes.contains(title))
                 .textInputAutocapitalization(Self.codes.contains(title) ? (title == "IBAN" ? .characters : .never) : nil)

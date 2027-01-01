@@ -3,6 +3,14 @@ import Testing
 @testable import FinanzVaultKit
 
 @Suite struct AccountGroupTests {
+    @Test func looseAccountsStandTogetherByBank() {
+        let ids = (0..<6).map { _ in UUID() }
+        let result = AccountGroups.byBank(zip(ids, ["Berliner Sparkasse", "American Express", "Sparkasse", "", "Musterbank", "musterbank "]).map { ($0, $1) })
+        #expect(result.banks.map(\.name) == ["Berliner Sparkasse", "Musterbank"] && result.banks.map(\.accounts) == [[ids[0], ids[2]], [ids[4], ids[5]]])
+        #expect(result.rest == [ids[1], ids[3]])
+        #expect(AccountGroups.byBank([(ids[0], "Sparkasse")]).rest == [ids[0]] && AccountGroups.byBank([]).banks.isEmpty)
+    }
+
     let ids = (0..<5).map { _ in UUID() }
     /// giro, spar A, karte A, spar B, karte B
     var groups: AccountGroups { AccountGroups(zip(ids, ["", "Sparen", "Karten", "Sparen", "Karten"]).map { ($0, $1) }) }

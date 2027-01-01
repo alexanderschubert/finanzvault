@@ -47,8 +47,8 @@ enum OpenBankingWish: Hashable { case connect, fetch(String) }
 extension AppModel {
     /// The connection that brings the bookings of the open account.
     var openConnection: OpenBankingAccess.Connection? {
-        guard case .account(let id) = place, let account = fetch(Account.self).first(where: { $0.uid == id }), BankSafe.access?.links.values.contains(where: { $0.account == id }) != true else { return nil }
-        return OpenBankingAccess.saved?.connections.first { $0.links.contains { $0.target == id || !$0.account.iban.isEmpty && $0.account.iban == IBAN.clean(account.iban) } }
+        guard case .account(let id) = place, let account = fetch(Account.self).first(where: { $0.uid == id }), usesPSD2(account) else { return nil }
+        return psd2Connection(for: account)
     }
 
     /// What the bank calls an account that is fetched on this device.
@@ -59,16 +59,21 @@ extension AppModel {
     }
 
     /// Remembers what was taken over, so the next fetch starts there and goes into the same account.
-    func noteOpenBanking(_ session: String, _ plans: [ImportPlan]) {
+    func noteOpenBanking(_ session: String, _ plans: [ImportPlan], slots: [Int] = []) {
         guard var access = OpenBankingAccess.saved, let c = access.connections.firstIndex(where: { $0.id == session }) else { return }
         let accounts = fetch(Account.self)
-        for plan in plans where access.connections[c].links.indices.contains(plan.id) {
+        for plan in plans {
+            let slot = slots.indices.contains(plan.id) ? slots[plan.id] : plan.id
+            guard access.connections[c].links.indices.contains(slot) else { continue }
             switch plan.target {
             case .skip: continue
-            case .existing(let id): access.connections[c].links[plan.id].target = id
-            case .new: access.connections[c].links[plan.id].target = accounts.filter { $0.iban == plan.source.iban && $0.name == plan.name.trimmingCharacters(in: .whitespaces) }.max { $0.createdAt < $1.createdAt }?.uid
+            case .existing(let id):
+                access.connections[c].links[slot].target = id
+                // Announced by the other way, and nobody would take it back.
+                replacePending(of: id, with: [])
+            case .new: access.connections[c].links[slot].target = accounts.filter { $0.iban == plan.source.iban && $0.name == plan.name.trimmingCharacters(in: .whitespaces) }.max { $0.createdAt < $1.createdAt }?.uid
             }
-            access.connections[c].links[plan.id].fetched = .now
+            access.connections[c].links[slot].fetched = .now
         }
         OpenBankingAccess.saved = access
     }
@@ -79,7 +84,7 @@ extension AppModel {
 final class OpenBankingRun {
     enum Step { case working(String), banks([OpenBank]), page(URL), connected(OpenBankingAccess.Connection), done(String), failed(String) }
     static weak var current: OpenBankingRun?
-    private(set) var step = Step.working("Verbindung zu Enable Banking …")
+    private(set) var step = Step.working(loc("Verbindung zu Enable Banking …"))
     @ObservationIgnored private weak var model: AppModel?
     @ObservationIgnored private var task: Task<Void, Never>?
     @ObservationIgnored private var bank: OpenBank?
@@ -89,6 +94,7 @@ final class OpenBankingRun {
     init(model: AppModel) { self.model = model; Self.current = self }
 
     /// While a page of the bank is open, too: the person may be in another app to approve.
+    var isDone: Bool { if case .done = step { true } else { false } }
     var isBusy: Bool { if case .page = step { true } else { task != nil } }
 
     private func run(_ work: @escaping (OpenBankingRun, OpenBankingClient) async throws -> Void) {
@@ -110,7 +116,7 @@ final class OpenBankingRun {
 
     func open(_ bank: OpenBank) {
         self.bank = bank
-        step = .working("\(bank.name) wird geöffnet …")
+        step = .working(loc("\(bank.name) wird geöffnet …"))
         run { run, client in
             run.state = UUID().uuidString
             run.step = .page(try await client.start(bank, back: run.back, state: run.state))
@@ -121,12 +127,12 @@ final class OpenBankingRun {
     func leads(to url: URL) -> Bool {
         do {
             guard let code = try OpenBankingClient.code(in: url, back: back, state: state) else { return false }
-            step = .working("Freigabe wird gespeichert …")
+            step = .working(loc("Freigabe wird gespeichert …"))
             run { run, client in
                 let session = try await client.session(code)
                 try Task.checkCancellation()
                 guard let bank = run.bank, var access = OpenBankingAccess.saved, run.model?.phase == .unlocked else { throw CancellationError() }
-                guard !session.accounts.isEmpty else { throw OpenBankingProblem.denied("Es kam kein Konto zurück. Verknüpfe deine Konten zuerst bei Enable Banking mit deiner Anwendung.") }
+                guard !session.accounts.isEmpty else { throw OpenBankingProblem.denied(loc("Es kam kein Konto zurück. Verknüpfe deine Konten zuerst bei Enable Banking mit deiner Anwendung.")) }
                 // The same bank again: accounts keep their place.
                 let old = access.connections.filter { $0.bank == bank.name && $0.country == bank.country }.flatMap(\.links)
                 let new = OpenBankingAccess.Connection(id: session.id, bank: bank.name, country: bank.country, until: session.until, links: session.accounts.map { account in
@@ -147,12 +153,17 @@ final class OpenBankingRun {
             guard let model = run.model, let connection = OpenBankingAccess.saved?.connections.first(where: { $0.id == id }) else { return }
             guard !connection.isOver else { throw OpenBankingProblem.expired }
             model.fetching = Set(connection.links.compactMap(\.target))
-            var accounts: [ImportedAccount] = [], targets: [Int: UUID] = [:]
-            let own = Set(model.fetch(Account.self).map(\.uid)), filled = Set(model.fetch(Booking.self).map(\.accountID))
-            for (i, link) in connection.links.enumerated() {
-                run.step = .working("\(link.account.name.isEmpty ? connection.bank : link.account.name) wird abgerufen …")
+            var accounts: [ImportedAccount] = [], targets: [Int: UUID] = [:], slots: [Int] = []
+            let all = model.fetch(Account.self), own = Set(all.map(\.uid)), filled = Set(model.fetch(Booking.self).map(\.accountID))
+            for (slot, link) in connection.links.enumerated() {
+                // An account on the other way stays there.
+                let mine = all.first { $0.uid == link.target } ?? all.first { !link.account.iban.isEmpty && IBAN.clean($0.iban) == link.account.iban }
+                if let mine, !model.usesPSD2(mine) { continue }
+                let i = slots.count
+                slots.append(slot)
+                run.step = .working(loc("\(link.account.name.isEmpty ? connection.bank : link.account.name) wird abgerufen …"))
                 // Emptied or new: everything again, else two weeks overlap, because banks sometimes book late.
-                let target = link.target.flatMap { own.contains($0) ? $0 : nil }, last = target.map(filled.contains) == true ? link.fetched : nil
+                let target = link.target.flatMap { own.contains($0) ? $0 : nil } ?? mine?.uid, last = target.map(filled.contains) == true ? link.fetched : nil
                 let from = Day.calendar.date(byAdding: .day, value: last == nil ? -89 : -14, to: last ?? .now) ?? .now
                 let result = try await client.bookings(of: link.account.uid, from: from), balance = try? await client.balance(of: link.account.uid)
                 try Task.checkCancellation()
@@ -160,7 +171,8 @@ final class OpenBankingRun {
                 targets[i] = target
             }
             guard model.phase == .unlocked else { return }
-            let draft = ImportDraft(name: connection.bank, file: ImportFile(app: "PSD2-Abruf", accounts: accounts), targets: targets, session: id)
+            guard !accounts.isEmpty else { run.step = .done(loc("Diese Konten rufst du über FinTS ab. Den Weg änderst du in den Einstellungen unter „PSD2“.")); return }
+            let draft = ImportDraft(name: connection.bank, file: ImportFile(app: "PSD2-Abruf", accounts: accounts), targets: targets, session: id, slots: slots)
             let plans = model.plans(for: draft)
             if plans.allSatisfy({ $0.fresh.isEmpty && $0.target != .new }) {
                 for plan in plans { if case .existing(let id) = plan.target {
@@ -168,8 +180,8 @@ final class OpenBankingRun {
                     if let closing = plan.closing { model.setBankBalance(closing.cents, of: id, on: closing.date) }
                 } }
                 model.save()
-                model.noteOpenBanking(id, plans)
-                run.step = .done("Es gibt nichts Neues.")
+                model.noteOpenBanking(id, plans, slots: slots)
+                run.step = .done(loc("Es gibt nichts Neues."))
             } else { model.sheet = .importing(draft) }
         }
     }
@@ -181,6 +193,7 @@ struct OpenBankingSheet: View {
     let wish: OpenBankingWish
     @State private var run: OpenBankingRun?
     @State private var search = ""
+    @State private var isAlone = false
 
     private var isPage: Bool { if case .page = run?.step { true } else { false } }
 
@@ -198,11 +211,14 @@ struct OpenBankingSheet: View {
         .interactiveDismissDisabled()
         .onAppear {
             guard run == nil else { return }
+            (isAlone, model.opensAlone) = (model.opensAlone, false)
             let new = OpenBankingRun(model: model)
             run = new
             if case .fetch(let id) = wish { new.fetch(id) } else { new.loadBanks() }
         }
         .onDisappear { run?.cancel() }
+        // Started by the app and nothing new: nobody has to close it.
+        .onChange(of: run?.isDone == true) { _, done in if done, isAlone { dismiss() } }
     }
 
     @ViewBuilder private func content(_ run: OpenBankingRun) -> some View {
@@ -220,7 +236,9 @@ struct OpenBankingSheet: View {
         case .page(let url): SignInPage(url: url) { run.leads(to: $0) }
         case .connected(let connection):
             Label("\(connection.bank) ist verbunden", systemImage: "checkmark.circle").fontWeight(.medium)
-            Text("\(connection.links.count == 1 ? "1 Konto" : "\(connection.links.count) Konten")\(connection.until.map { ", freigegeben bis \(Day.text($0))" } ?? "").").foregroundStyle(.secondary)
+            Text("\(connection.links.count == 1 ? loc("1 Konto") : loc("\(connection.links.count) Konten"))\(connection.until.map { loc(", freigegeben bis \(Day.text($0))") } ?? "").").foregroundStyle(.secondary)
+            // Known from FinTS: nothing changes before the person says so.
+            if model.routes.contains(where: { $0.bank == connection.bank && $0.hasBoth }) { Form { RouteSection(bank: connection.bank) }.formStyle(.grouped).scrollDisabled(true).fitsContent(max: 360) }
         case .done(let text): Label(text, systemImage: "checkmark.circle")
         case .failed(let text): Label(text, systemImage: "exclamationmark.triangle").foregroundStyle(Tone.warning).fixedSize(horizontal: false, vertical: true).textSelection(.enabled)
         }
@@ -232,7 +250,7 @@ struct OpenBankingSheet: View {
             Button("Später") { dismiss() }
             Button("Umsätze abrufen") { run?.fetch(connection.id) }.mainButton()
         case .done, .failed: Button("Schließen") { dismiss() }.mainButton()
-        default: Button("Abbrechen", role: .cancel) { dismiss() }.keyboardShortcut(.cancelAction)
+        default: Button("Abbrechen", role: .cancel) { model.fetchQueue = []; dismiss() }.keyboardShortcut(.cancelAction)
         }
     }
 }
@@ -336,7 +354,10 @@ struct OpenBankingSettings: View {
             }
             .padding(.vertical, Space.xs)
         }
-        if model.phase == .unlocked { OpenBankingSection() } else {
+        if model.phase == .unlocked {
+            OpenBankingSection()
+            AccessShareSection()
+        } else {
             Section { Text("Entsperre FinanzVault, um PSD2 einzurichten.").foregroundStyle(.secondary) }
         }
     }
@@ -367,15 +388,15 @@ private struct OpenBankingSection: View {
                             if let provider = Provider.find(in: connection.bank) { BankTile(provider: provider) }
                             Text(connection.bank)
                         }
-                        Text(connection.isOver ? "Freigabe abgelaufen, bitte neu verbinden" : "\(connection.links.count == 1 ? "1 Konto" : "\(connection.links.count) Konten")\(connection.until.map { ", bis \(Day.text($0))" } ?? "")")
+                        Text(connection.isOver ? "Freigabe abgelaufen, bitte neu verbinden" : "\(connection.links.count == 1 ? loc("1 Konto") : loc("\(connection.links.count) Konten"))\(connection.until.map { loc(", bis \(Day.text($0))") } ?? "")")
                     }
                 }
                 Button("Bank verbinden …") { open(.connect) }
                 Button("PSD2-Zugang entfernen …", role: .destructive) { asksRemoval = true }
             } else {
                 LabeledContent("1. Anwendung anlegen") { Link("enablebanking.com", destination: URL(string: "https://enablebanking.com")!) }
-                Field("2. Rücksprungadresse", text: $access.back)
-                Field("3. Anwendungs-ID", text: $app, prompt: Text("aaaaaaaa-bbbb-…"))
+                Field(loc("2. Rücksprungadresse"), text: $access.back)
+                Field(loc("3. Anwendungs-ID"), text: $app, prompt: Text("aaaaaaaa-bbbb-…"))
                 LabeledContent("4. Schlüssel (.pem)") { Button("Datei wählen …") { choosesKey = true } }
             }
             if !problem.isEmpty { Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(Tone.warning).fixedSize(horizontal: false, vertical: true) }
@@ -395,7 +416,7 @@ private struct OpenBankingSection: View {
                 load()
                 model.syncSoon()
             }
-        } message: { Text("Schlüssel und Verbindungen werden auf \(AccessBook.shared.isOn ? "allen Geräten, die Bankzugänge abgleichen," : "diesem Gerät") gelöscht. Deine Konten und Umsätze bleiben erhalten.") }
+        } message: { Text("Schlüssel und Verbindungen werden auf \(AccessBook.shared.isOn ? loc("allen Geräten, die Bankzugänge abgleichen,") : loc("diesem Gerät")) gelöscht. Deine Konten und Umsätze bleiben erhalten.") }
         .confirmationDialog("„\(doomed?.bank ?? "")“ trennen?", isPresented: .init(get: { doomed != nil }, set: { if !$0 { doomed = nil } }), presenting: doomed) { connection in
             Button("Trennen", role: .destructive) {
                 end(connection)
@@ -424,15 +445,15 @@ private struct OpenBankingSection: View {
         // The file from there is named like the id.
         let name = url.deletingPathExtension().lastPathComponent
         if app.trimmingCharacters(in: .whitespaces).isEmpty, UUID(uuidString: name) != nil { app = name }
-        guard UUID(uuidString: app.trimmingCharacters(in: .whitespaces)) != nil else { problem = "Trage zuerst die Anwendungs-ID ein."; return }
+        guard UUID(uuidString: app.trimmingCharacters(in: .whitespaces)) != nil else { problem = loc("Trage zuerst die Anwendungs-ID ein."); return }
         let back = access.back.trimmingCharacters(in: .whitespaces)
-        guard let home = URL(string: back), home.scheme == "https", home.host() != nil else { problem = "Die Rücksprungadresse muss mit https:// beginnen."; return }
+        guard let home = URL(string: back), home.scheme == "https", home.host() != nil else { problem = loc("Die Rücksprungadresse muss mit https:// beginnen."); return }
         do {
             let pem = String(decoding: data, as: UTF8.self), key = try OpenBankingKey(app: app, pem: pem)
             var new = access
             (new.app, new.pem, new.back) = (key.app, pem, back)
             OpenBankingAccess.saved = new
-            problem = OpenBankingAccess.saved == new ? "" : "Der Schlüsselbund hat den Zugang nicht gespeichert."
+            problem = OpenBankingAccess.saved == new ? "" : loc("Der Schlüsselbund hat den Zugang nicht gespeichert.")
             load()
             model.syncSoon()
         } catch { problem = error.localizedDescription }

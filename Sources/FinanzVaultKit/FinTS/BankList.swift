@@ -18,7 +18,7 @@ public struct BankList: Codable, Equatable, Sendable {
     public enum Problem: LocalizedError {
         case notAList
         public var errorDescription: String? {
-            "Das ist keine FinTS-Bankenliste. Wähle die CSV-Datei „fints_institute … Master.csv“, nicht die Excel-Datei."
+            loc("Das ist keine FinTS-Bankenliste. Wähle die CSV-Datei „fints_institute … Master.csv“, nicht die Excel-Datei.")
         }
     }
 

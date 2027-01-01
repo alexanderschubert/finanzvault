@@ -179,7 +179,7 @@ extension BankClient {
     public func transfer(_ payment: Payment, from account: BankAccount, steps: TransferSteps) async throws -> TransferReceipt {
         let rules = payment.kind.order, payeeCheck = payeeCheck(for: rules.code)
         if let text = offer(for: account).problem(with: payment.kind, at: now()) { throw TransferRefused(reason: text) }
-        guard payment.problems.isEmpty, let mode = login.mode, let form = form(payment.kind), let version = version(of: rules.parameter, in: rules.versions) else { throw BankError.unsupported("Überweisungen") }
+        guard payment.problems.isEmpty, let mode = login.mode, let form = form(payment.kind), let version = version(of: rules.parameter, in: rules.versions) else { throw BankError.unsupported(loc("Überweisungen")) }
         let order = Segment(name: rules.code, version: version, elements: [Wire.groups(address(account, international: true)), [.text(form.name)], [.data(payment.xml(form, from: account, at: now()))]] + payment.kind.extra(version))
         let approval = tan(mode, for: rules.code)
         isPaying = true
@@ -212,7 +212,7 @@ extension BankClient {
                 }
                 if !isWaiting, !reply.has(3091), let id = check.id {
                     // The bank wants the same order again, now with the number of the check. Unless it says that it is done.
-                    guard !reply.codes(for: 3).contains(20) else { throw TransferUnclear(reason: "Die Bank hat den Auftrag nicht eindeutig bestätigt.") }
+                    guard !reply.codes(for: 3).contains(20) else { throw TransferUnclear(reason: loc("Die Bank hat den Auftrag nicht eindeutig bestätigt.")) }
                     try Task.checkCancellation()
                     reply = try await exchange([order, Segment(name: "HKVPA", version: 1, elements: [[.data(id)]]), approval], mode: mode)
                 }
@@ -247,14 +247,14 @@ extension BankClient {
                     }
                 }
             }
-            guard !reply.codes(for: nil).isDisjoint(with: [10, 20]) else { throw TransferUnclear(reason: "Die Bank hat den Auftrag nicht eindeutig bestätigt.") }
+            guard !reply.codes(for: nil).isDisjoint(with: [10, 20]) else { throw TransferUnclear(reason: loc("Die Bank hat den Auftrag nicht eindeutig bestätigt.")) }
             var receipt = TransferReceipt()
             if payment.kind == .instant {
                 // Accepted is not arrived: the bank tells the state of an instant payment in the same answer.
                 switch reply.first("HIIPZ")?.text(3) ?? "" {
-                case "2", "6", "8", "9": throw TransferRefused(reason: "Die Echtzeitüberweisung wurde abgelehnt. Es wurde nichts überwiesen.")
+                case "2", "6", "8", "9": throw TransferRefused(reason: loc("Die Echtzeitüberweisung wurde abgelehnt. Es wurde nichts überwiesen."))
                 case "4", "7": receipt.hasArrived = true
-                default: receipt.notes.append("Die Bank bearbeitet den Auftrag noch. Ob das Geld angekommen ist, siehst du beim nächsten Abruf.")
+                default: receipt.notes.append(loc("Die Bank bearbeitet den Auftrag noch. Ob das Geld angekommen ist, siehst du beim nächsten Abruf."))
                 }
             }
             let usual: Set<Int> = [3040, 3076, 3920, 3955, 3956]
@@ -264,7 +264,7 @@ extension BankClient {
             guard mayCount, !(error is TransferUnclear), !(error is TransferRefused) else { throw error }
             // A clear no. After a lost answer even that may only mean "I am done with this order".
             if !lostAnswer, let bank = error as? BankError, bank.isClearNo { throw error }
-            throw TransferUnclear(reason: error is CancellationError ? "Du hast abgebrochen, als der Auftrag schon bei der Bank war." : error is TransferStopped ? "Du hast abgebrochen, der Auftrag wartet bei der Bank aber noch auf eine Freigabe." : error.localizedDescription)
+            throw TransferUnclear(reason: error is CancellationError ? loc("Du hast abgebrochen, als der Auftrag schon bei der Bank war.") : error is TransferStopped ? loc("Du hast abgebrochen, der Auftrag wartet bei der Bank aber noch auf eine Freigabe.") : error.localizedDescription)
         }
     }
 

@@ -17,8 +17,8 @@ public struct StandingOrder: Codable, Equatable, Sendable {
         var count: Int { switch self { case .weekly, .monthly: 1; case .twoWeeks, .twoMonths: 2; case .quarterly: 3; case .halfYear: 6; case .yearly: 12 } }
         public var title: String {
             switch self {
-            case .weekly: "Wöchentlich"; case .twoWeeks: "Alle 2 Wochen"; case .monthly: "Monatlich"; case .twoMonths: "Alle 2 Monate"
-            case .quarterly: "Vierteljährlich"; case .halfYear: "Halbjährlich"; case .yearly: "Jährlich"
+            case .weekly: loc("Wöchentlich"); case .twoWeeks: loc("Alle 2 Wochen"); case .monthly: loc("Monatlich"); case .twoMonths: loc("Alle 2 Monate")
+            case .quarterly: loc("Vierteljährlich"); case .halfYear: loc("Halbjährlich"); case .yearly: loc("Jährlich")
             }
         }
     }
@@ -64,20 +64,20 @@ public struct PaymentOffer: Codable, Equatable, Sendable {
     public func problem(with kind: PaymentKind, at now: Date) -> String? {
         func late(_ date: Date, _ days: Days) -> String? {
             let range = Self.range(days, at: now), day = Day.calendar.startOfDay(for: date)
-            return range.contains(day) ? nil : "Möglich ist ein Tag vom \(Day.text(range.lowerBound)) bis \(Day.text(range.upperBound))."
+            return range.contains(day) ? nil : loc("Möglich ist ein Tag vom \(Day.text(range.lowerBound)) bis \(Day.text(range.upperBound)).")
         }
         switch kind {
-        case .now: return self.now ? nil : "Überweisungen bietet die Bank für dieses Konto nicht an."
-        case .instant: return instant ? nil : "Echtzeitüberweisungen bietet die Bank für dieses Konto nicht an."
+        case .now: return self.now ? nil : loc("Überweisungen bietet die Bank für dieses Konto nicht an.")
+        case .instant: return instant ? nil : loc("Echtzeitüberweisungen bietet die Bank für dieses Konto nicht an.")
         case .on(let date):
-            guard let dated else { return "Terminüberweisungen bietet die Bank für dieses Konto nicht an." }
+            guard let dated else { return loc("Terminüberweisungen bietet die Bank für dieses Konto nicht an.") }
             return late(date, dated)
         case .standing(let order):
-            guard let standing else { return "Daueraufträge bietet die Bank für dieses Konto nicht an." }
+            guard let standing else { return loc("Daueraufträge bietet die Bank für dieses Konto nicht an.") }
             if let text = late(order.first, standing) { return text }
-            if !rhythms.contains(order.rhythm) { return "Diese Wiederholung bietet die Bank nicht an." }
-            if order.rhythm.unit == "M", !monthDays.isEmpty, !monthDays.contains(order.day) { return "An diesem Tag im Monat führt die Bank keine Daueraufträge aus. Wähle zum Beispiel den 1. oder 15." }
-            if let last = order.last, last <= order.first { return "Das Ende muss nach dem ersten Mal liegen." }
+            if !rhythms.contains(order.rhythm) { return loc("Diese Wiederholung bietet die Bank nicht an.") }
+            if order.rhythm.unit == "M", !monthDays.isEmpty, !monthDays.contains(order.day) { return loc("An diesem Tag im Monat führt die Bank keine Daueraufträge aus. Wähle zum Beispiel den 1. oder 15.") }
+            if let last = order.last, last <= order.first { return loc("Das Ende muss nach dem ersten Mal liegen.") }
             return nil
         }
     }

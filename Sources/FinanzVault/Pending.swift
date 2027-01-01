@@ -23,7 +23,7 @@ final class Pending {
         (uid, accountID, date, payee, purpose, cents, fetched) = (r.uid, r.accountID, r.date, r.payee, r.purpose, r.cents, r.fetched)
     }
 
-    var title: String { payee.isEmpty ? (purpose.isEmpty ? "Vorgemerkter Umsatz" : purpose) : payee }
+    var title: String { payee.isEmpty ? (purpose.isEmpty ? loc("Vorgemerkter Umsatz") : purpose) : payee }
 }
 
 extension Archive {
@@ -55,7 +55,7 @@ struct PendingLine: View {
                 .frame(width: columns.day, alignment: columns.isTight ? .leading : .center)
             VStack(alignment: .leading, spacing: Space.xs) {
                 HStack(spacing: Space.sm) {
-                    if let provider = account?.bankProvider { BankTile(provider: provider, size: 16).help(account?.name ?? "") }
+                    PayeeLogo(item.payee, item.purpose, size: 20) { if let provider = account?.bankProvider { BankTile(provider: provider).help(account?.name ?? "") } }
                     Text(item.title).font(.app(.body).weight(.bold)).lineLimit(1)
                 }
                 let below = [account?.name ?? "", item.payee.isEmpty ? "" : item.purpose].filter { !$0.isEmpty }.joined(separator: " · ")

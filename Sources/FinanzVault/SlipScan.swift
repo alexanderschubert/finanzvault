@@ -26,16 +26,16 @@ final class SlipScan {
         }
         guard case .form = run.step else { return }
         guard let fields, !fields.isEmpty else {
-            (news, isWarning) = (source == nil ? "In der Zwischenablage ist kein Text und kein Bild." : "Darin finde ich keine Angaben für eine Überweisung.", true)
+            (news, isWarning) = (source == nil ? loc("In der Zwischenablage ist kein Text und kein Bild.") : loc("Darin finde ich keine Angaben für eine Überweisung."), true)
             return
         }
         var done: [String] = []
-        if !fields.payee.isEmpty { run.draft.payee = fields.payee; done.append("Empfänger") }
+        if !fields.payee.isEmpty { run.draft.payee = fields.payee; done.append(loc("Empfänger")) }
         if !fields.iban.isEmpty { run.draft.iban = IBAN.format(fields.iban); done.append("IBAN") }
-        if let cents = fields.cents { run.draft.amount = Money.plain(cents); done.append("Betrag") }
-        if !fields.purpose.isEmpty { run.draft.purpose = fields.purpose; done.append("Verwendungszweck") }
-        news = "Eingetragen: \(done.joined(separator: ", ")). Bitte vergleiche alles mit dem Original."
-        if fields.hasMoreIBANs { (news, isWarning) = (news + " Es gab mehrere IBAN, eingetragen ist die erste.", true) }
+        if let cents = fields.cents { run.draft.amount = Money.plain(cents); done.append(loc("Betrag")) }
+        if !fields.purpose.isEmpty { run.draft.purpose = fields.purpose; done.append(loc("Verwendungszweck")) }
+        news = loc("Eingetragen: \(done.joined(separator: ", ")). Bitte vergleiche alles mit dem Original.")
+        if fields.hasMoreIBANs { (news, isWarning) = (news + loc(" Es gab mehrere IBAN, eingetragen ist die erste."), true) }
     }
 
     func fail(_ text: String) { (news, isWarning) = (text, true) }
@@ -129,10 +129,10 @@ struct SlipButtons: View {
                 Button("Foto oder PDF …", systemImage: "camera.viewfinder") { choosesFile = true }
                     .help("Angaben von einer Rechnung oder einem QR-Code lesen")
                 #else
-                Menu("Foto oder PDF", systemImage: "camera.viewfinder") {
-                    if UIImagePickerController.isSourceTypeAvailable(.camera) { Button("Foto aufnehmen", systemImage: "camera") { showsCamera = true } }
-                    Button("Aus Fotos wählen", systemImage: "photo") { choosesPhoto = true }
-                    Button("Datei wählen", systemImage: "folder") { choosesFile = true }
+                Menu(loc("Foto oder PDF"), systemImage: "camera.viewfinder") {
+                    if UIImagePickerController.isSourceTypeAvailable(.camera) { Button(loc("Foto aufnehmen"), systemImage: "camera") { showsCamera = true } }
+                    Button(loc("Aus Fotos wählen"), systemImage: "photo") { choosesPhoto = true }
+                    Button(loc("Datei wählen"), systemImage: "folder") { choosesFile = true }
                 }
                 #endif
                 if scan.isReading { ProgressView().controlSize(.small) }
@@ -162,7 +162,7 @@ struct SlipButtons: View {
     }
 
     private func read(_ data: Data?) {
-        guard let data else { return scan.fail("Die Datei lässt sich nicht öffnen.") }
+        guard let data else { return scan.fail(loc("Die Datei lässt sich nicht öffnen.")) }
         Task { await scan.read(.file(data), into: run) }
     }
 }

@@ -41,7 +41,7 @@ struct LockView: View {
                 .disabled(working)
                 #if os(iOS)
                 if (isSetup || isJoining), QuickUnlock.touchIsAvailable {
-                    Toggle("Mit \(ThisDevice.biometry.name) entsperren", systemImage: ThisDevice.biometry.symbol, isOn: $wantsTouch)
+                    Toggle(loc("Mit \(ThisDevice.biometry.name) entsperren"), systemImage: ThisDevice.biometry.symbol, isOn: $wantsTouch)
                 }
                 #endif
                 if model.phase == .locked, !model.statements.incoming.isEmpty {
@@ -85,7 +85,7 @@ struct LockView: View {
             .modifier(CardSurface())
             #if os(iOS)
             if isSetup {
-                Button("Mit iCloud Drive verbinden …", systemImage: "icloud") { model.wish = .join }
+                Button(loc("Mit iCloud Drive verbinden …"), systemImage: "icloud") { model.wish = .join }
                     .buttonStyle(.bordered).controlSize(.large)
             }
             #endif
@@ -142,14 +142,14 @@ struct LockView: View {
     private var isRestoring: Bool { if case .restoring = model.phase { true } else { false } }
     private var isJoining: Bool { if case .joining = model.phase { true } else { false } }
     private var title: String? {
-        isSetup ? "Schütze deine Finanzen" : isRestoring ? "Sicherung wiederherstellen" : isJoining ? "Mit iCloud Drive verbinden" : nil
+        isSetup ? loc("Schütze deine Finanzen") : isRestoring ? loc("Sicherung wiederherstellen") : isJoining ? loc("Mit iCloud Drive verbinden") : nil
     }
-    private var button: String { isSetup ? "Datenbank anlegen" : isRestoring ? "Wiederherstellen" : isJoining ? "Verbinden" : "Entsperren" }
+    private var button: String { isSetup ? loc("Datenbank anlegen") : isRestoring ? loc("Wiederherstellen") : isJoining ? loc("Verbinden") : loc("Entsperren") }
     private var explanation: String {
-        if isSetup { return "Mit diesem Passwort wird die Datenbank verschlüsselt. Es lässt sich nicht zurücksetzen: Ohne Passwort sind die Daten verloren. Bewahre es am besten im Passwortmanager auf." }
-        if isRestoring { return "Gib das Passwort der Sicherung ein. Sie ersetzt die jetzige Datenbank, deren Datei als Kopie erhalten bleibt." }
-        if isJoining { return "Gib das Passwort ein, mit dem du FinanzVault auf dem Mac öffnest." }
-        return "Gib \(usesPIN ? "deine PIN" : "dein Passwort") ein\(usesTouch ? " oder nimm \(ThisDevice.biometry.name)" : "")."
+        if isSetup { return loc("Mit diesem Passwort wird die Datenbank verschlüsselt. Es lässt sich nicht zurücksetzen: Ohne Passwort sind die Daten verloren. Bewahre es am besten im Passwortmanager auf.") }
+        if isRestoring { return loc("Gib das Passwort der Sicherung ein. Sie ersetzt die jetzige Datenbank, deren Datei als Kopie erhalten bleibt.") }
+        if isJoining { return loc("Gib das Passwort ein, mit dem du FinanzVault auf dem Mac öffnest.") }
+        return loc("Gib \(usesPIN ? loc("deine PIN") : loc("dein Passwort")) ein\(usesTouch ? loc(" oder nimm \(ThisDevice.biometry.name)") : "").")
     }
     private var ready: Bool {
         !working && (isSetup ? password.count >= Vault.minimumLength && password == again : !password.isEmpty)
@@ -157,8 +157,8 @@ struct LockView: View {
     private var hint: String? {
         if let error { return error }
         guard isSetup, !again.isEmpty else { return nil }
-        if password.count < Vault.minimumLength { return "Mindestens \(Vault.minimumLength) Zeichen." }
-        return password == again ? nil : "Die Passwörter sind verschieden."
+        if password.count < Vault.minimumLength { return loc("Mindestens \(Vault.minimumLength) Zeichen.") }
+        return password == again ? nil : loc("Die Passwörter sind verschieden.")
     }
 
     private func submit() {
@@ -180,14 +180,14 @@ struct LockView: View {
                     if usesPIN { try await model.unlock(pin: password) } else { try await model.unlock(password: password) }
                 }
                 if addsTouch, model.phase == .unlocked {
-                    do { try model.setTouch(true) } catch { model.message = "\(ThisDevice.biometry.name) lässt sich gerade nicht einschalten. Du findest es später in den Einstellungen." }
+                    do { try model.setTouch(true) } catch { model.message = loc("\(ThisDevice.biometry.name) lässt sich gerade nicht einschalten. Du findest es später in den Einstellungen.") }
                 }
             } catch {
                 self.error = error.localizedDescription
                 if error as? VaultError == .wrongPIN {
                     let left = model.quick?.hasPIN == true ? model.quick?.triesLeft ?? 0 : 0
-                    self.error = left == 0 ? "Zu viele Versuche. Die PIN wurde entfernt, nimm dein Passwort."
-                        : "Die PIN stimmt nicht. Noch \(left == 1 ? "1 Versuch" : "\(left) Versuche")."
+                    self.error = left == 0 ? loc("Zu viele Versuche. Die PIN wurde entfernt, nimm dein Passwort.")
+                        : loc("Die PIN stimmt nicht. Noch \(left == 1 ? loc("1 Versuch") : loc("\(left) Versuche")).")
                 }
             }
             password = ""
@@ -205,7 +205,7 @@ struct LockView: View {
             do { try await model.unlockWithTouch() } catch {
                 // "Passwort verwenden" is a choice, not a problem.
                 if QuickUnlock.isCancel(error) { wantsPassword = true } else {
-                    self.error = "\(ThisDevice.biometry.name) hat nicht geklappt. Nimm \(usesPIN ? "deine PIN" : "dein Passwort")."
+                    self.error = loc("\(ThisDevice.biometry.name) hat nicht geklappt. Nimm \(usesPIN ? loc("deine PIN") : loc("dein Passwort")).")
                 }
             }
             working = false
@@ -411,8 +411,8 @@ private struct QuickUnlockSettings: View {
     }
 
     private var problem: String? {
-        if !QuickUnlock.isGood(pin: pin) { return "Mindestens \(QuickUnlock.minimumPIN) Ziffern, keine einfache Folge." }
-        return pin == again ? nil : "Die PINs sind verschieden."
+        if !QuickUnlock.isGood(pin: pin) { return loc("Mindestens \(QuickUnlock.minimumPIN) Ziffern, keine einfache Folge.") }
+        return pin == again ? nil : loc("Die PINs sind verschieden.")
     }
 
     private func attempt(_ action: () throws -> Void) {
@@ -425,7 +425,7 @@ private struct QuickUnlockSettings: View {
             do {
                 try await model.setPIN(pin)
                 editing = false
-                result = "Die PIN ist gesichert."
+                result = loc("Die PIN ist gesichert.")
             } catch { result = error.localizedDescription }
             (pin, again, working) = ("", "", false)
         }
@@ -446,13 +446,13 @@ struct SecuritySettings: View {
             #if os(macOS)
             Toggle("Mit dem Bildschirm sperren", isOn: $lockWithScreen)
             #else
-            Toggle("Automatisch sperren", isOn: $lockWithScreen)
+            Toggle(loc("Automatisch sperren"), isOn: $lockWithScreen)
             #endif
         } footer: {
             #if os(macOS)
             Text("FinanzVault sperrt sich, sobald der Mac gesperrt wird oder in den Ruhezustand geht.").foregroundStyle(.secondary)
             #else
-            Text("FinanzVault sperrt sich, wenn du eine Minute lang eine andere App benutzt oder das Gerät sperrst.").foregroundStyle(.secondary)
+            Text(loc("FinanzVault sperrt sich, wenn du eine Minute lang eine andere App benutzt oder das Gerät sperrst.")).foregroundStyle(.secondary)
             #endif
         }
         QuickUnlockSettings()
@@ -479,7 +479,7 @@ struct SecuritySettings: View {
         Task {
             do {
                 try await model.changePassword(old: old, new: new)
-                result = hadPIN ? "Passwort geändert. Lege die PIN neu fest." : "Das Passwort ist geändert."
+                result = hadPIN ? loc("Passwort geändert. Lege die PIN neu fest.") : loc("Das Passwort ist geändert.")
             } catch { result = error.localizedDescription }
             (old, new, again, working) = ("", "", "", false)
         }

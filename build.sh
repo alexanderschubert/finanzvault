@@ -50,14 +50,17 @@ mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$bin" "$app/Contents/MacOS/$name"
 fill_ids "$here/Info.plist.in" | sed -e "s/__BUILD__/$(date +%Y%m%d%H%M)/" > "$app/Contents/Info.plist"
 # The icon: Icon/AppIcon.icon -> Resources/Assets.car + AppIcon.icns, rebuilt when it changed.
+# With logos of your own in Logos/Firmen.xcassets (never in git) the app gets Logos/Assets.car, which has both.
 if [[ -d "$here/Icon/AppIcon.icon" ]]; then
-  car="$here/Resources/Assets.car"
-  if [[ ! -f "$car" || -n "$(find "$here/Icon/AppIcon.icon" -newer "$car" | head -1)" ]]; then
+  car="$here/Resources/Assets.car" sources=("$here/Icon/AppIcon.icon")
+  [[ -d "$here/Logos/Firmen.xcassets" ]] && { car="$here/Logos/Assets.car"; sources+=("$here/Logos/Firmen.xcassets"); }
+  if [[ ! -f "$car" || -n "$(find "${sources[@]}" -newer "$car" | head -1)" ]]; then
     "$here/tools/make_icon.sh"
   fi
   cp -X "$car" "$here/Resources/AppIcon.icns" "$app/Contents/Resources/"
 fi
 cp -X "$here/Resources/Logo.png" "$app/Contents/Resources/"
+cp -RX "$here/Resources/de.lproj" "$here/Resources/en.lproj" "$app/Contents/Resources/"
 # The font for big numbers.
 cp -RX "$here/Resources/Fonts" "$app/Contents/Resources/"
 xattr -cr "$app"

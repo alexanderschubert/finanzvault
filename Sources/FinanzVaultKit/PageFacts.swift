@@ -15,6 +15,32 @@ public enum StatementRow {
 
 /// The points of PAYBACK on the page of a card company.
 public enum PaybackPoints {
+    /// For payback.de itself, where every number may be points: only one that is called the state counts,
+    /// or the single one in the head of the page. Adverts, blocked, and expiring points do not.
+    public static func readOwnPage(_ texts: [String], head: [String] = []) -> Int? {
+        let number = "(\\d{1,3}(?:[. ]\\d{3})+|\\d+)(?![.,]?\\d)", unit = "°?\\s*(?:°\\s?P|Punkte?n?\\b)"
+        func values(_ text: String, _ pattern: String) -> Set<Int> {
+            guard let regex = try? Regex(pattern).ignoresCase() else { return [] }
+            return Set(text.matches(of: regex).compactMap { $0.output.last?.substring.flatMap { Int($0.filter(\.isNumber)) } })
+        }
+        func isAdvert(_ text: String) -> Bool {
+            text.lowercased().firstMatch(of: /\bpro\b|\bje\b|sammel|gesammelt|sichern|bis zu|\bab\b|extra|willkommen|bonus|gutschein|gutgeschrieben|gesperrt|vorgemerkt|verfall|verfäll|einlös|eingelöst|fach\b|coupon|prämie|\+\s?\d|€/) != nil
+        }
+        let clean = texts.map(BankStatement.squeeze).filter { !isAdvert($0) }
+        for label in ["(?:°?Punktestand|Kontostand)", "(?:aktuell\\w*|verfügbar\\w*|deine?|gesamt\\w*|du hast)"] {
+            var found: Set<Int> = []
+            for text in clean {
+                let after = values(text, label + "[^\\d]{0,32}" + number + (label.contains("stand") ? "" : "\\s*" + unit)), before = values(text, number + "\\s*" + unit + "[^\\d]{0,24}" + label)
+                found.formUnion(after.union(before))
+            }
+            if found.count == 1, let value = found.first, value < 100_000_000 { return value }
+            // Two states: nobody knows which one is meant.
+            if found.count > 1 { return nil }
+        }
+        let top = head.map(BankStatement.squeeze).filter { !isAdvert($0) }.reduce(into: Set<Int>()) { $0.formUnion(values($1, "^" + number + "\\s*" + unit + "$")) }
+        return top.count == 1 ? top.first : nil
+    }
+
     /// `texts` are pieces of the page that name PAYBACK. The shortest one that says a state wins. Adverts do not count.
     public static func read(_ texts: [String]) -> Int? {
         let number = "(\\d{1,3}(?:[. ]\\d{3})+|\\d+)(?![.,]?\\d)", unit = "(?:PAYBACK\\s*)?(?:°P|Punkte?\\b|Points?\\b)"
@@ -59,6 +85,33 @@ public enum PageBalance {
             // Two different amounts under one name: nobody knows which one counts.
             if let one = found.first, found.count == 1 { return one }
             if found.count > 1 { return nil }
+        }
+        return nil
+    }
+}
+
+/// The credit at a payment service like PayPal, as its page says it.
+public enum PageCredit {
+    /// `texts` are pieces of the page that name the credit. Nil when the page does not say it clearly.
+    public static func read(_ texts: [String], today: Date = .now) -> Int? {
+        let amount = "([+\\-−–]?\\s?(?:€|EUR)?\\s?[+\\-−–]?\\s?\\d{1,3}(?:[. ]?\\d{3})*,\\d{2})(?!\\d)\\s?(?:€|EUR)?", gap = "([^\\d€]{0,40}?)"
+        // The best name first. "Verfügbar" stands below the amount.
+        let names = ["(.{0,24})\\bpaypal[- ]?(?:guthaben|balance)\\b\(gap)\(amount)", "(.{0,24})\\b(?:guthaben|balance)\\b\(gap)\(amount)", "(.{0,24}?)()\(amount)\\s?(?:verfügbar|available|(?:dein )?(?:paypal[- ]?)?guthaben)\\b"]
+        // Paid from the credit, loaded onto it, or money of another kind.
+        let other = /\b(aus|mit|vom|von|per|zahlung|bezahlt|kauf|aufladen|aufgeladen|mindest\w*|limit|rahmen|später|raten|cashback|prämien?|geschenk\w*|gutschein\w*|punkte|sparziel|ausstehend\w*|vorgemerkt\w*|gesperrt\w*|from|with|pending|credit)\b/
+        let pieces = texts.map(BankStatement.squeeze).filter { PageList.date($0, today: today, atStart: false)?.0.day == nil }
+        for name in names {
+            guard let regex = try? Regex(name).ignoresCase() else { continue }
+            var found: Set<Int> = []
+            for text in pieces {
+                for match in text.matches(of: regex) {
+                    let parts = match.output.dropFirst().map { String($0.substring ?? "") }
+                    guard parts.count == 3, "\(parts[0]) \(parts[1])".lowercased().firstMatch(of: other) == nil, let cents = Int(parts[2].filter(\.isNumber)), cents < 100_000_000 else { continue }
+                    found.insert(parts[2].contains(where: { "-−–".contains($0) }) ? -cents : cents)
+                }
+            }
+            // Two different amounts under one name: nobody knows which one counts.
+            if let one = found.first { return found.count == 1 ? one : nil }
         }
         return nil
     }

@@ -17,6 +17,7 @@ final class StatementBook {
     var account: UUID?
     var period = StatementPeriod.all
     var status = StatementStatus.all
+    var kind = StatementKind.all
     /// Small pictures of first pages, only in memory and gone when the app locks.
     @ObservationIgnored private var pictures: [String: CGImage] = [:]
     /// What is being sent to Paperless right now.
@@ -54,7 +55,7 @@ final class StatementBook {
     @ObservationIgnored private var vault: Vault?
     @ObservationIgnored private var task: Task<Void, Never>?
 
-    static var shelf: StatementShelf { StatementShelf(folder: Store.url.deletingLastPathComponent().appending(path: "Kontoauszüge")) }
+    static var shelf: StatementShelf { StatementShelf(folder: Store.url.deletingLastPathComponent().appending(path: loc("Kontoauszüge"))) }
 
     /// Tests have a folder of their own.
     static var downloads: URL { Store.isOverridden ? Store.url.deletingLastPathComponent().appending(path: "Downloads") : URL.downloadsDirectory }
@@ -77,7 +78,7 @@ final class StatementBook {
 
     func dismissWaiting() { dismissed.formUnion(waiting); waiting = [] }
 
-    var shown: [StatementInfo] { list.filter { (account == nil || $0.account == account) && period.contains($0.day) && (status == .new ? isNew($0) : status.contains($0)) } }
+    var shown: [StatementInfo] { list.filter { (account == nil || $0.account == account) && period.contains($0.day) && kind.contains($0) && (status == .new ? isNew($0) : status.contains($0)) } }
 
     /// What was on the shelf before this mark existed does not count as new.
     @ObservationIgnored private lazy var newSince: Date = {
@@ -95,7 +96,7 @@ final class StatementBook {
         for item in list where ids.contains(item.id) && isNew(item) == seen { try change(item.id) { $0.seen = seen ? .now : nil } }
     }
     /// New ones must be visible, whatever the filters say.
-    func clearFilters() { (account, period, status) = (nil, .all, .all) }
+    func clearFilters() { (account, period, status, kind) = (nil, .all, .all, .all) }
 
     func picture(of item: StatementInfo) async -> CGImage? {
         if let known = pictures[item.hash] { return known }
@@ -122,7 +123,7 @@ final class StatementBook {
         sync.forget()
         task?.cancel()
         (list, foreign, selection, account, progress, vault, task) = ([], 0, [], nil, nil, nil, nil)
-        (waiting, hashes, left, runsAgain, pictures, period, status) = ([], [:], 0, false, [:], .all, .all)
+        (waiting, hashes, left, runsAgain, pictures, period, status, kind) = ([], [:], 0, false, [:], .all, .all, .all)
     }
 
     /// The database has a new key now, and the files have it as well.
@@ -191,7 +192,7 @@ final class StatementBook {
         task = Task { [weak self] in
             var sent = 0, double = 0, slow = 0, problem: String?
             for (i, item) in items.enumerated() {
-                self?.progress = items.count == 1 ? "Wird an Paperless gesendet …" : "\(i + 1) von \(items.count) an Paperless …"
+                self?.progress = items.count == 1 ? loc("Wird an Paperless gesendet …") : loc("\(i + 1) von \(items.count) an Paperless …")
                 do {
                     guard let pdf = self?.pdf(item.id) else { throw VaultError.damaged }
                     let send = PaperlessSafe.testSend ?? Paperless.https
@@ -210,9 +211,9 @@ final class StatementBook {
             self?.progress = nil
             self?.task = nil
             var parts: [String] = []
-            if sent > 0 { parts.append(sent == 1 ? "1 Kontoauszug ist jetzt in Paperless." : "\(sent) Kontoauszüge sind jetzt in Paperless.") }
-            if double > 0 { parts.append(double == 1 ? "1 war dort schon vorhanden." : "\(double) waren dort schon vorhanden.") }
-            if slow > 0 { parts.append("\(slow) angekommen, aber noch nicht fertig eingelesen. Schau in Paperless unter „Dateiaufgaben“ nach.") }
+            if sent > 0 { parts.append(sent == 1 ? loc("1 Kontoauszug ist jetzt in Paperless.") : loc("\(sent) Kontoauszüge sind jetzt in Paperless.")) }
+            if double > 0 { parts.append(double == 1 ? loc("1 war dort schon vorhanden.") : loc("\(double) waren dort schon vorhanden.")) }
+            if slow > 0 { parts.append(loc("\(slow) angekommen, aber noch nicht fertig eingelesen. Schau in Paperless unter „Dateiaufgaben“ nach.")) }
             if let problem { parts.append(problem) }
             done(parts.joined(separator: " "))
         }
@@ -356,8 +357,8 @@ extension AppModel {
     func chooseStatements() {
         let panel = NSOpenPanel()
         (panel.allowedContentTypes, panel.allowsMultipleSelection) = ([.pdf], true)
-        panel.message = "Wähle Kontoauszüge als PDF, zum Beispiel aus dem Postfach deiner Bank oder aus MoneyMoney."
-        panel.prompt = "Hinzufügen"
+        panel.message = loc("Wähle Kontoauszüge als PDF, zum Beispiel aus dem Postfach deiner Bank oder aus MoneyMoney.")
+        panel.prompt = loc("Hinzufügen")
         guard panel.runModal() == .OK else { return }
         addStatements(panel.urls)
     }
@@ -382,8 +383,8 @@ extension AppModel {
         }
         if !new.isEmpty { statements.selection = new; syncSoon() }
         var parts: [String] = []
-        if known > 0 { parts.append(known == 1 ? "1 Kontoauszug war schon vorhanden." : "\(known) Kontoauszüge waren schon vorhanden.") }
-        if !bad.isEmpty { parts.append("Nicht hinzugefügt: \(bad.joined(separator: ", ")). Es gehen nur PDF-Dateien.") }
+        if known > 0 { parts.append(known == 1 ? loc("1 Kontoauszug war schon vorhanden.") : loc("\(known) Kontoauszüge waren schon vorhanden.")) }
+        if !bad.isEmpty { parts.append(loc("Nicht hinzugefügt: \(bad.joined(separator: ", ")). Es gehen nur PDF-Dateien.")) }
         if !parts.isEmpty { message = parts.joined(separator: "\n") }
         return new
     }
@@ -395,18 +396,18 @@ extension AppModel {
             if items.count == 1, let item = items.first {
                 let panel = NSSavePanel()
                 (panel.allowedContentTypes, panel.nameFieldStringValue) = ([.pdf], item.exportName)
-                panel.message = "Die gesicherte Datei ist nicht mehr verschlüsselt."
+                panel.message = loc("Die gesicherte Datei ist nicht mehr verschlüsselt.")
                 guard panel.runModal() == .OK, let url = panel.url else { return }
                 try write(item, to: url)
             } else if !items.isEmpty {
                 let panel = NSOpenPanel()
                 (panel.canChooseDirectories, panel.canChooseFiles, panel.canCreateDirectories) = (true, false, true)
-                panel.message = "In welchen Ordner sollen die \(items.count) Kontoauszüge? Dort sind sie nicht mehr verschlüsselt."
-                panel.prompt = "Exportieren"
+                panel.message = loc("In welchen Ordner sollen die \(items.count) Kontoauszüge? Dort sind sie nicht mehr verschlüsselt.")
+                panel.prompt = loc("Exportieren")
                 guard panel.runModal() == .OK, let folder = panel.url else { return }
                 try exportStatements(items, into: folder)
             }
-        } catch { message = "Der Export hat nicht geklappt: \(error.localizedDescription)" }
+        } catch { message = loc("Der Export hat nicht geklappt: \(error.localizedDescription)") }
     }
 
     /// Never replaces a file that is there.
@@ -433,7 +434,7 @@ extension AppModel {
             guard let pdf = statements.pdf(item.id).flatMap(PDFDocument.init(data:)) else { continue }
             for i in 0..<pdf.pageCount { if let page = pdf.page(at: i) { all.insert(page, at: all.pageCount) } }
         }
-        let name = items.count == 1 ? items[0].title : "Kontoauszüge"
+        let name = items.count == 1 ? items[0].title : loc("Kontoauszüge")
         #if os(iOS)
         guard let data = all.dataRepresentation(), all.pageCount > 0 else { return }
         let info = UIPrintInfo(dictionary: nil)
@@ -475,6 +476,6 @@ extension AppModel {
         openStatements()
         var failed = 0
         for file in files { do { try statements.add(file) } catch { failed += 1 } }
-        if failed > 0 { message = "\(failed) Kontoauszüge aus der Sicherung konnten nicht gespeichert werden. Behalte die Sicherungsdatei." }
+        if failed > 0 { message = loc("\(failed) Kontoauszüge aus der Sicherung konnten nicht gespeichert werden. Behalte die Sicherungsdatei.") }
     }
 }

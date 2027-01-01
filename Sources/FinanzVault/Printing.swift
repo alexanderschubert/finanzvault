@@ -160,9 +160,9 @@ private struct PrintedPage: View {
 
     private func sum(_ count: Int, _ income: Int, _ expense: Int) -> some View {
         VStack(spacing: 4) {
-            line("Einnahmen", income)
-            line("Ausgaben", expense)
-            line(count == 1 ? "Summe aus 1 Umsatz" : "Summe aus \(count) Umsätzen", income + expense).fontWeight(.bold)
+            line(loc("Einnahmen"), income)
+            line(loc("Ausgaben"), expense)
+            line(count == 1 ? loc("Summe aus 1 Umsatz") : loc("Summe aus \(count) Umsätzen"), income + expense).fontWeight(.bold)
         }
         .font(.system(size: 10)).padding(.horizontal, 4).padding(.top, 12)
         .frame(maxHeight: .infinity, alignment: .top)

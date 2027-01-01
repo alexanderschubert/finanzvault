@@ -120,11 +120,24 @@ struct StatementShelfTests {
         await #expect(throws: BankError.unsupported("Kontoauszüge als PDF")) { _ = try await client.documents(of: account) { _ in } }
         let advice = await client.documentAdvice(for: account)
         #expect(advice.contains("nicht freigeschaltet") && advice.contains("HKEKP Bank ja (Version 2), Konto nein") && !advice.contains("1234"))
+        // Asked all the same, some banks answer.
+        #expect(await client.mayAskForDocuments(of: account))
+        #expect(await closed.orders.contains("HKEKP") == false)
+        let asked = try await client.documents(of: account, asking: true) { _ in }
+        #expect(asked.received == 3 && !asked.answers.isEmpty && asked.unconfirmed == 0)
+        // Others refuse. That is neither a wrong PIN nor a reason to confirm anything.
+        let strict = PracticeBank(statement: "", balance: 0, documents: pdfs, hidesDocuments: true, refusesHidden: true), second = await self.client(strict), giro = try await second.open()[0]
+        do {
+            _ = try await second.documents(of: giro, asking: true) { _ in }
+            Issue.record("The bank should refuse")
+        } catch let error as BankError { #expect(!error.concernsAccess && error.localizedDescription.contains("nicht zugelassen")) }
+        #expect(await strict.documents?.count == 3)
         // A bank that admits an incomplete list is simply asked.
         let vague = await self.client(PracticeBank(statement: "", balance: 0, documents: pdfs, hidesDocuments: true, isVague: true))
         let other = try await vague.open()[0]
         #expect(try await vague.documents(of: other) { _ in }.received == 3)
         let none = await self.client(PracticeBank(statement: "", balance: 0)), last = try await none.open()[0]
+        #expect(await none.mayAskForDocuments(of: last) == false)
         #expect(await none.documentAdvice(for: last).hasPrefix("Deine Bank bietet Programmen keine Kontoauszüge an."))
     }
 
@@ -144,6 +157,22 @@ struct StatementShelfTests {
         #expect(try read("HIEKA:3:5:3+3+20260101:20260131+20260201+2026+1+@9@%PDF-1.4 ++++DE1+BIC++++@1@Q'").map { $0.number == 1 && $0.year == 2026 && $0.receipt != nil } == true)
         #expect(try read("HIEKA:3:4:3+3+20260101:20260131+@9@%PDF-1.4 ++++DE1+BIC++++@1@Q'").map { $0.to == Day.parse("31.01.2026") && $0.receipt != nil } == true)
         #expect(try read("HIEKA:3:4:3+1+20260101:20260131+@5@:20:X'") == nil)
+    }
+
+    @Test func lettersAndStatementsAreToldApart() {
+        func notice(_ name: String, _ subject: String, _ text: String = "") -> Bool { StatementGuess.isNotice(name: name, subject: subject, text: text) }
+        #expect(!notice("Konto_1-Auszug_2026_0012.PDF", "") && !notice("dokument.pdf", "Kontoauszug 12/2026") && !notice("x.pdf", "Kreditkartenabrechnung Dezember") && !notice("x.pdf", "Dokument", "Sparkasse Kontoauszug 12/2026 IBAN"))
+        #expect(notice("Bedingungen.pdf", "Neue Fassung der Geschäftsbedingungen") && notice("x.pdf", "Information zum Kontoauszug") && notice("x.pdf", "Preise", "Den nächsten Kontoauszug bekommst du im Januar"))
+        #expect(StatementGuess.subject("22.12.2026, 14:05 Uhr Ungelesen Preisinformation zum Girokonto PDF") == "Preisinformation zum Girokonto")
+        var info = StatementInfo()
+        (info.notice, info.subject, info.to) = (true, "Preise: 2027/28", Day.parse("22.12.2026"))
+        #expect(info.title == "Preise: 2027/28" && info.exportName == "2026-12-22 Mitteilung Preise- 2027-28.pdf")
+    }
+
+    @Test func savingsBanksHaveTheirPostbox() {
+        func box(_ text: String) -> String? { StatementPlan.postbox(of: URL(string: text)!)?.absoluteString }
+        #expect(box("https://www.sparkasse-hannover.de/de/home.html") == "https://www.sparkasse-hannover.de/de/home/onlinebanking/e_postfach.html" && box("https://www.haspa.de") != nil && box("https://www.ksk-tuebingen.de") != nil)
+        #expect(box("https://www.americanexpress.com") == nil && box("https://www.meinhaspa.de.example.com") == nil)
     }
 
     // MARK: Paperless

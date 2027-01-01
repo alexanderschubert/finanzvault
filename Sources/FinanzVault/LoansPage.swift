@@ -35,8 +35,8 @@ private struct LoanList: View {
                 let banks = loans.filter { !$0.isSmall }, points = DebtChart.points(banks.map { ($0.terms(extras), sums[$0.uid]?.schedule ?? [], sums[$0.uid]?.left ?? 0) })
                 ScrollView {
                     VStack(alignment: .leading, spacing: Space.section) {
-                        section("Kredite", "percent", banks, sums, points, empty: "Noch kein Bankkredit.") { model.openLoan(nil) }
-                        section("Kleinkredite und Ratenkäufe", "cart", loans.filter(\.isSmall), sums, empty: "Noch keine Ratenkäufe, zum Beispiel bei PayPal, Klarna oder Amazon.") { model.newSmallLoan() }
+                        section(loc("Kredite"), "percent", banks, sums, points, empty: loc("Noch kein Bankkredit.")) { model.openLoan(nil) }
+                        section(loc("Kleinkredite und Ratenkäufe"), "cart", loans.filter(\.isSmall), sums, empty: loc("Noch keine Ratenkäufe, zum Beispiel bei PayPal, Klarna oder Amazon.")) { model.newSmallLoan() }
                     }
                     .padding(Space.margin)
                     .gridArea("loans")
@@ -123,7 +123,7 @@ private struct LoanList: View {
                 if loan.isSmall {
                     Text("\(schedule.count { sum.states[$0.number]?.isSettled == true }) von \(schedule.count) Raten")
                     Spacer()
-                    if let next { Text("\(Money.format(next.amount)) \(sum.states[next.number] == .open ? "offen seit" : "am") \(Day.text(next.date))").foregroundStyle(sum.states[next.number] == .open ? AnyShapeStyle(Tone.warning) : AnyShapeStyle(.secondary)) } else { Text("abbezahlt") }
+                    if let next { Text("\(Money.format(next.amount)) \(sum.states[next.number] == .open ? loc("offen seit") : loc("am")) \(Day.text(next.date))").foregroundStyle(sum.states[next.number] == .open ? AnyShapeStyle(Tone.warning) : AnyShapeStyle(.secondary)) } else { Text("abbezahlt") }
                 } else {
                 Text("\(Money.format(loan.installmentCents)) im Monat")
                 Spacer()
@@ -210,8 +210,8 @@ extension AppModel {
     func openLoan(_ id: UUID?) {
         if let draft = loanDraft, draft.isDirty, draft.id != id {
             place = .page(.loans)
-            let name = draft.fields.title.isEmpty ? "dem neuen Kredit" : "„\(draft.fields.title)“"
-            message = "Sichere oder verwirf zuerst die Änderungen an \(name)."
+            let name = draft.fields.title.isEmpty ? loc("dem neuen Kredit") : "„\(draft.fields.title)“"
+            message = loc("Sichere oder verwirf zuerst die Änderungen an \(name).")
             return
         }
         // An empty form for a purchase makes room for one for a loan.
@@ -307,7 +307,7 @@ private struct LoanPage: View {
         }
         .sheet(item: $linking) { row in if let loan { LoanBookingSheet(loan: loan, row: row, states: states).environment(model).themed() } }
         .onChange(of: draft.id) { (editing, openYears) = (false, nil) }
-        .navigationTitle(draft.id == nil ? (draft.fields.isSmall ? "Neuer Kleinkredit" : "Neuer Kredit") : draft.fields.title)
+        .navigationTitle(draft.id == nil ? (draft.fields.isSmall ? loc("Neuer Kleinkredit") : loc("Neuer Kredit")) : draft.fields.title)
         .navigationSubtitle(draft.isDirty ? "Noch nicht gesichert" : "")
         #if os(iOS)
         .navigationBarBackButtonHidden()
@@ -336,12 +336,12 @@ private struct LoanPage: View {
         HStack(spacing: Space.md) {
             if let bank = Provider.find(in: draft.fields.lender, draft.fields.name) { BankTile(provider: bank, size: 40) } else { IconTile(symbol: draft.fields.isSmall ? "cart" : "percent", color: Tone.debt) }
             VStack(alignment: .leading, spacing: 0) {
-                Text(draft.fields.title.isEmpty ? (draft.fields.isSmall ? "Neuer Kleinkredit" : "Neuer Kredit") : draft.fields.title).font(.app(.title).weight(.semibold)).lineLimit(1)
+                Text(draft.fields.title.isEmpty ? (draft.fields.isSmall ? loc("Neuer Kleinkredit") : loc("Neuer Kredit")) : draft.fields.title).font(.app(.title).weight(.semibold)).lineLimit(1)
                 if let terms = draft.terms([]), let plan = terms.plan {
-                    Text([draft.fields.lender, draft.fields.shop == draft.fields.lender ? "" : draft.fields.shop, plan.count == 1 ? "1 Zahlung" : "\(plan.count) Raten, \(SmallLoans.step(plan.stepDays))"].filter { !$0.isEmpty }.joined(separator: " · "))
+                    Text([draft.fields.lender, draft.fields.shop == draft.fields.lender ? "" : draft.fields.shop, plan.count == 1 ? loc("1 Zahlung") : loc("\(plan.count) Raten, \(SmallLoans.step(plan.stepDays))")].filter { !$0.isEmpty }.joined(separator: " · "))
                         .foregroundStyle(.secondary)
                 } else if let terms = draft.terms([]) {
-                    Text([draft.fields.lender, terms.yearlyRate > 0 ? "\(draft.fields.rate) % Sollzins" : "ohne Zinsen", "\(Money.format(terms.installment)) im Monat"]
+                    Text([draft.fields.lender, terms.yearlyRate > 0 ? loc("\(draft.fields.rate) % Sollzins") : loc("ohne Zinsen"), loc("\(Money.format(terms.installment)) im Monat")]
                         .filter { !$0.isEmpty }.joined(separator: " · "))
                         .foregroundStyle(.secondary)
                 }
@@ -368,19 +368,19 @@ private struct LoanPage: View {
         let next = schedule.first { !settled($0) }
         return Card(title: "", name: "loan-overview", area: "loan") {
             HStack(alignment: .top, spacing: Space.lg) {
-                fact(isSmall ? "Noch offen" : "Restschuld", Money.format(left), "von \(Money.format(whole))", .leading)
+                fact(isSmall ? loc("Noch offen") : loc("Restschuld"), Money.format(left), loc("von \(Money.format(whole))"), .leading)
                 Spacer(minLength: 0)
-                fact(isSmall ? "Abbezahlt" : "Schuldenfrei", left == 0 ? "Geschafft" : schedule.last.map { Self.month($0.date) } ?? "–",
-                     schedule.last.map { "letzte Rate \(Day.text($0.date))" } ?? "", .trailing)
+                fact(isSmall ? loc("Abbezahlt") : loc("Schuldenfrei"), left == 0 ? loc("Geschafft") : schedule.last.map { Self.month($0.date) } ?? "–",
+                     schedule.last.map { loc("letzte Rate \(Day.text($0.date))") } ?? "", .trailing)
             }
             SplitBar(parts: [(paid, Palette.accent), (left, .clear)])
                 .accessibilityElement()
                 .accessibilityLabel("Getilgt")
                 .accessibilityValue("\(Money.format(paid)) von \(Money.format(whole))")
             Flex(spacing: Space.lg, lines: Space.xs) {
-                Text("\(so.count) von \(schedule.count) Raten bezahlt" + (so.paid > 0 ? ", zusammen \(Money.format(so.paid))" : ""))
+                Text(loc("\(so.count) von \(schedule.count) Raten bezahlt") + (so.paid > 0 ? loc(", zusammen \(Money.format(so.paid))") : ""))
                 if !narrow { Spacer(minLength: 0) }
-                if let next { Text("\(states[next.number] == .open ? "Offene Rate" : "Nächste Rate") \(Money.format(next.amount)) \(states[next.number] == .open ? "vom" : "am") \(Day.text(next.date))") }
+                if let next { Text("\(states[next.number] == .open ? loc("Offene Rate") : loc("Nächste Rate")) \(Money.format(next.amount)) \(states[next.number] == .open ? loc("vom") : loc("am")) \(Day.text(next.date))") }
             }
             .foregroundStyle(.secondary).monospacedDigit()
             if so.extra > 0 || !isSmall && so.interest > 0 { Text(Self.split(so, isSmall)).foregroundStyle(.secondary).monospacedDigit().fixedSize(horizontal: false, vertical: true) }
@@ -393,9 +393,9 @@ private struct LoanPage: View {
             }
             SplitBar(parts: [(terms.principal, Tone.debt), (interest, Tone.expenseBar)]).accessibilityHidden(true)
             Flex(spacing: Space.lg, lines: Space.xs) {
-                key("\(isSmall ? "Kaufbetrag" : "Kreditsumme") \(Money.format(terms.principal))", Tone.debt)
+                key("\(isSmall ? loc("Kaufbetrag") : loc("Kreditsumme")) \(Money.format(terms.principal))", Tone.debt)
                 if !narrow { Spacer(minLength: 0) }
-                key("\(isSmall ? "Zinsen und Gebühren" : "Zinsen") \(Money.format(interest))" + (saved > 0 ? " (\(Money.format(saved)) durch Sondertilgungen gespart)" : ""), Tone.expenseBar)
+                key("\(isSmall ? loc("Zinsen und Gebühren") : loc("Zinsen")) \(Money.format(interest))" + (saved > 0 ? loc(" (\(Money.format(saved)) durch Sondertilgungen gespart)") : ""), Tone.expenseBar)
             }
             }
         }
@@ -403,10 +403,10 @@ private struct LoanPage: View {
 
     /// Interest pays off nothing, so the installments add up to more than what is repaid.
     private static func split(_ so: LoanProgress, _ isSmall: Bool) -> String {
-        let extra = so.extra > 0 ? "\(Money.format(so.extra)) Sondertilgung" : ""
-        if isSmall { return "Dazu \(extra)" }
-        let parts = so.interest > 0 ? "Davon \(Money.format(so.principal)) Tilgung und \(Money.format(so.interest)) Zinsen" : ""
-        return [parts, extra.isEmpty ? "" : parts.isEmpty ? "Dazu \(extra)" : "dazu \(extra)"].filter { !$0.isEmpty }.joined(separator: ", ") + (extra.isEmpty ? "" : ", zusammen \(Money.format(so.repaid)) getilgt")
+        let extra = so.extra > 0 ? loc("\(Money.format(so.extra)) Sondertilgung") : ""
+        if isSmall { return loc("Dazu \(extra)") }
+        let parts = so.interest > 0 ? loc("Davon \(Money.format(so.principal)) Tilgung und \(Money.format(so.interest)) Zinsen") : ""
+        return [parts, extra.isEmpty ? "" : parts.isEmpty ? loc("Dazu \(extra)") : loc("dazu \(extra)")].filter { !$0.isEmpty }.joined(separator: ", ") + (extra.isEmpty ? "" : loc(", zusammen \(Money.format(so.repaid)) getilgt"))
     }
 
     private static func month(_ date: Date) -> String { date.formatted(.dateTime.month(.abbreviated).year().locale(german)) }
@@ -439,7 +439,7 @@ private struct LoanPage: View {
             let tried = terms.schedule(more: plus * 100, after: .now) ?? schedule
             let months = schedule.count - tried.count
             let saved = schedule.reduce(0) { $0 + $1.interest } - tried.reduce(0) { $0 + $1.interest }
-            Card(title: "Was wäre, wenn du mehr zahlst?", name: "loan-more", area: "loan") {
+            Card(title: loc("Was wäre, wenn du mehr zahlst?"), name: "loan-more", area: "loan") {
                 HStack(spacing: Space.md) {
                     Slider(value: .init(get: { Double(plus) }, set: { more = ($0 / 10).rounded() * 10 }), in: 0...top) { Text("Mehr im Monat") }
                         .labelsHidden()
@@ -460,13 +460,13 @@ private struct LoanPage: View {
                     .font(.app(.callout)).foregroundStyle(.secondary)
             }
         } else {
-            Card(title: "Verlauf", name: "loan-more", area: "loan") { chart(terms, schedule, nil) }
+            Card(title: loc("Verlauf"), name: "loan-more", area: "loan") { chart(terms, schedule, nil) }
         }
     }
 
     private static func gain(_ months: Int, _ saved: Int) -> String {
-        let time = months == 0 ? nil : months == 1 ? "1 Monat früher" : "\(months) Monate früher"
-        return [time, saved > 0 ? "\(Money.format(saved)) Zinsen gespart" : nil].compactMap(\.self).joined(separator: ", ")
+        let time = months == 0 ? nil : months == 1 ? loc("1 Monat früher") : loc("\(months) Monate früher")
+        return [time, saved > 0 ? loc("\(Money.format(saved)) Zinsen gespart") : nil].compactMap(\.self).joined(separator: ", ")
     }
 
     private struct Point: Identifiable {
@@ -489,12 +489,12 @@ private struct LoanPage: View {
             ForEach(Self.points(terms, tried ?? schedule)) { point in
                 AreaMark(x: .value("Datum", point.date), y: .value("Restschuld", point.euros))
                     .foregroundStyle(LinearGradient(colors: [color.opacity(0.35), color.opacity(0.02)], startPoint: .top, endPoint: .bottom))
-                LineMark(x: .value("Datum", point.date), y: .value("Restschuld", point.euros), series: .value("Verlauf", "Neu"))
+                LineMark(x: .value("Datum", point.date), y: .value("Restschuld", point.euros), series: .value("Verlauf", loc("Neu")))
                     .lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round)).foregroundStyle(color)
             }
             if tried != nil {
                 ForEach(Self.points(terms, schedule)) { point in
-                    LineMark(x: .value("Datum", point.date), y: .value("Restschuld", point.euros), series: .value("Verlauf", "Bisher"))
+                    LineMark(x: .value("Datum", point.date), y: .value("Restschuld", point.euros), series: .value("Verlauf", loc("Bisher")))
                         .lineStyle(StrokeStyle(lineWidth: 2, lineCap: .round, dash: [4, 4])).foregroundStyle(Color.secondary)
                 }
             }
@@ -516,14 +516,14 @@ private struct LoanPage: View {
     // MARK: Editing
 
     private func details(_ draft: LoanDraft, _ schedule: [Installment]?) -> some View {
-        Card(title: draft.id == nil ? "Angaben" : "Bearbeiten", name: "loan-details", area: "loan") {
+        Card(title: draft.id == nil ? loc("Angaben") : loc("Bearbeiten"), name: "loan-details", area: "loan") {
             LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: Space.section), count: width >= Space.text(720) ? 2 : 1), spacing: Space.sm) {
                 if draft.fields.isSmall { smallInputs(draft) } else {
-                input("Name", \.name, "z. B. Autokredit")
-                input("Kreditgeber", \.lender, "Optional")
-                input("Kreditsumme in €", \.principal, "0,00")
-                input("Sollzins pro Jahr in %", \.rate, "0")
-                input("Monatsrate in €", \.installment, "0,00")
+                input("Name", \.name, loc("z. B. Autokredit"))
+                input(loc("Kreditgeber"), \.lender, loc("Optional"))
+                input(loc("Kreditsumme in €"), \.principal, "0,00")
+                input(loc("Sollzins pro Jahr in %"), \.rate, "0")
+                input(loc("Monatsrate in €"), \.installment, "0,00")
                 HStack {
                     Text("Erste Rate")
                     Spacer()
@@ -557,7 +557,7 @@ private struct LoanPage: View {
 
     @ViewBuilder private func smallInputs(_ draft: LoanDraft) -> some View {
         HStack(spacing: Space.sm) {
-            input("Anbieter", \.lender, "z. B. PayPal")
+            input(loc("Anbieter"), \.lender, loc("z. B. PayPal"))
             Menu("Anbieter wählen", systemImage: "chevron.up.chevron.down") {
                 ForEach(SmallLoans.providers, id: \.self) { name in Button(name) {
                     // A number the person typed stays.
@@ -567,17 +567,17 @@ private struct LoanPage: View {
             }
             .labelStyle(.iconOnly).menuStyle(.button).buttonStyle(.borderless).menuIndicator(.hidden).fixedSize()
         }
-        input("Was hast du gekauft?", \.name, "z. B. Kopfhörer")
-        input("Händler", \.shop, "Optional")
-        input("Kaufbetrag in €", \.principal, "0,00")
-        input("Anzahl der Raten", \.count, "3")
+        input(loc("Was hast du gekauft?"), \.name, loc("z. B. Kopfhörer"))
+        input(loc("Händler"), \.shop, loc("Optional"))
+        input(loc("Kaufbetrag in €"), \.principal, "0,00")
+        input(loc("Anzahl der Raten"), \.count, "3")
         HStack {
             Text("Abstand")
             Spacer()
             Picker("Abstand", selection: field(\.step)) { ForEach(SmallLoans.steps, id: \.self) { Text(SmallLoans.step($0)).tag($0) } }.labelsHidden().fixedSize()
         }
-        input("Rate in €", \.installment, "Gleichmäßig")
-        input("Zinsen und Gebühren in €", \.fee, "Aus den Raten")
+        input(loc("Rate in €"), \.installment, loc("Gleichmäßig"))
+        input(loc("Zinsen und Gebühren in €"), \.fee, loc("Aus den Raten"))
         HStack {
             Text("Erste Rate")
             Spacer()
@@ -594,10 +594,10 @@ private struct LoanPage: View {
     }
 
     @ViewBuilder private func moreInputs(_ draft: LoanDraft) -> some View {
-        input(draft.fields.isSmall ? "Bestellnummer" : "Vertragsnummer", \.reference, "Optional")
-        input("Kundennummer", \.customer, "Optional")
-        if draft.fields.isSmall { input("Effektiver Jahreszins in %", \.rate, "Optional") }
-        input("Kontakt oder Webseite", \.contact, "Optional")
+        input(draft.fields.isSmall ? loc("Bestellnummer") : loc("Vertragsnummer"), \.reference, loc("Optional"))
+        input(loc("Kundennummer"), \.customer, loc("Optional"))
+        if draft.fields.isSmall { input(loc("Effektiver Jahreszins in %"), \.rate, loc("Optional")) }
+        input(loc("Kontakt oder Webseite"), \.contact, loc("Optional"))
         HStack {
             Text("Abbuchung von")
             Spacer()
@@ -621,13 +621,13 @@ private struct LoanPage: View {
                 .labelsHidden().textFieldStyle(.roundedBorder).multilineTextAlignment(.trailing)
                 .frame(maxWidth: Space.text(200))
                 #if os(iOS)
-                .keyboardType(title.contains("€") || title.contains("%") || title.hasPrefix("Anzahl") ? .numbersAndPunctuation : .default)
+                .keyboardType(title.contains("€") || title.contains("%") || title == loc("Anzahl der Raten") ? .numbersAndPunctuation : .default)
                 #endif
         }
     }
 
     private func repayments(_ own: [LoanExtra], isSmall: Bool) -> some View {
-        Card(title: "Sondertilgungen", name: "loan-extras", area: "loan") {
+        Card(title: loc("Sondertilgungen"), name: "loan-extras", area: "loan") {
             if own.isEmpty { Text(isSmall ? "Noch keine. Zahlst du früher mehr zurück, entfallen die letzten Raten." : "Noch keine. Jede Sondertilgung verkürzt die Laufzeit und spart Zinsen.").foregroundStyle(.secondary) }
             ForEach(own) { extra in
                 HStack {
@@ -672,9 +672,9 @@ private struct LoanPage: View {
             if !isSmall { return cells(interest, rows.reduce(0) { $0 + $1.principal }, more, last, extra) }
             return [Money.format(amount)] + (hasFee ? [Money.format(interest)] : []) + (extra && !narrow ? [more > 0 ? Money.format(more) : "–"] : []) + [Money.format(rest[rows.last?.number ?? 0] ?? 0)]
         }
-        let titles = isSmall ? ["Rate"] + (hasFee ? ["davon Gebühren"] : []) + (extra && !narrow ? ["Sondertilgung"] : []) + ["Noch offen"]
-            : ["Zinsen", "Tilgung"] + (extra && !narrow ? ["Sondertilgung"] : []) + [narrow ? "Rest" : "Restschuld"]
-        return Card(title: isSmall ? "Zahlungsplan" : "Tilgungsplan", name: "loan-plan", area: "loan") {
+        let titles = isSmall ? [loc("Rate")] + (hasFee ? [loc("davon Gebühren")] : []) + (extra && !narrow ? [loc("Sondertilgung")] : []) + [loc("Noch offen")]
+            : [loc("Zinsen"), loc("Tilgung")] + (extra && !narrow ? [loc("Sondertilgung")] : []) + [narrow ? loc("Rest") : loc("Restschuld")]
+        return Card(title: isSmall ? loc("Zahlungsplan") : loc("Tilgungsplan"), name: "loan-plan", area: "loan") {
             if let loan { LoanBookingsBar(loan: loan, schedule: schedule, states: states) }
             // Not lazy: a lazy stack keeps rows by their number and then shows those of the loan before.
             VStack(spacing: 0) {
@@ -707,11 +707,11 @@ private struct LoanPage: View {
                             PlanLine(cells: line([row], row.remaining)) {
                                 HStack(alignment: .firstTextBaseline, spacing: Space.md) {
                                 VStack(alignment: .leading, spacing: 0) {
-                                    Text(narrow ? row.date.formatted(.dateTime.day(.twoDigits).month(.twoDigits).locale(german)) : Day.text(row.date))
+                                    Text(narrow ? row.date.formatted(.dateTime.day(.twoDigits).month(.twoDigits).locale(germanDays)) : Day.text(row.date))
                                     if narrow, row.extra > 0 { Text("+ \(Money.format(row.extra)) extra").font(.app(.caption)).foregroundStyle(Tone.income).fixedSize() }
                                 }
                                 // The marks alone are enough on a phone.
-                                if width >= Space.text(840), case .paid(let payment) = states[row.number] { Text("bezahlt \(payment.date.formatted(.dateTime.day(.twoDigits).month(.twoDigits).locale(german)))").fixedSize().font(.app(.callout)).foregroundStyle(.secondary) }
+                                if width >= Space.text(840), case .paid(let payment) = states[row.number] { Text("bezahlt \(payment.date.formatted(.dateTime.day(.twoDigits).month(.twoDigits).locale(germanDays)))").fixedSize().font(.app(.callout)).foregroundStyle(.secondary) }
                                 }
                                 .padding(.leading, Space.xl)
                             }

@@ -20,11 +20,14 @@ struct BookingsPage: View {
     @AppStorage(BookingParts.tags) private var showsTags = true
     @AppStorage(BookingParts.bank) private var showsBank = false
     @AppStorage(BookingParts.valueDay) private var showsValueDay = true
+    @AppStorage(BookingParts.carry) private var showsCarry = true
     /// The bookings that get a new tag, while its name is typed.
     @State private var tagging: Set<UUID> = []
     @State private var newTag = ""
     @State private var memo = Memo<Shown.Key, Shown>()
     @State private var scopes = Memo<Shown.Key, Scope>()
+    @State private var carried = Memo<CarryKey, [Date: MonthCarry]>()
+    private struct CarryKey: Equatable { let books: Int, place: Place?, opening: Int, month: Date }
 
     /// All bookings of the place, before any filter.
     private struct Scope { let bookings: [Booking], entries: [Entry] }
@@ -55,6 +58,11 @@ struct BookingsPage: View {
         let showsDays = isBalance && dayBalance
         let shown = shown(days: showsDays), visible = shown.bookings
         let dayEnds = showsDays ? Analysis.dayEnds(all, opening: opening) : [:]
+
+        // Only the whole list of an account has balances. A filter shows a part of it, and that part has just a sum.
+        let carries = showsCarry && isBalance && isWhole && !all.isEmpty 
+            ? carried(.init(books: model.books.version, place: model.place, opening: opening, month: Analysis.startOfMonth(.now))) { Analysis.carries(all, opening: opening, including: .now) } : [:]
+        let months = months(shown, carries)
 
         // Announced by the bank, in no sum of the list.
         let pending = isBalance ? announced.filter { model.accountID == nil || $0.accountID == model.accountID } : []
@@ -89,7 +97,7 @@ struct BookingsPage: View {
                     }
                 }
             }
-            ForEach(shown.months) { month in
+            ForEach(months) { month in
                 Section {
                     ForEach(month.lines) { line in
                         // One view per line, whatever it shows: the list then need not build all of them to count its rows.
@@ -111,13 +119,7 @@ struct BookingsPage: View {
                             .itemProvider { line.booking.map { NSItemProvider(object: BookingDrag.text($0.uid) as NSString) } }
                     }
                 } header: {
-                    // The sum stands above the amounts.
-                    HStack {
-                        Text(month.id.formatted(.dateTime.month(.wide).year().locale(german)))
-                        Spacer()
-                        Amount(cents: month.sum, signed: true)
-                    }
-                    .font(.app(.body).weight(.semibold))
+                    MonthHeader(month: month.id, sum: month.sum, carry: carries[month.id].flatMap { $0.sum == month.sum ? $0 : nil }, account: account)
                 }
             }
         }
@@ -173,7 +175,7 @@ struct BookingsPage: View {
         #if os(iOS)
         .background { AuroraBackground() }
         #endif
-        .navigationTitle(model.place == .page(.bookings) ? "Umsätze" : title(account, ledger))
+        .navigationTitle(model.place == .page(.bookings) ? loc("Umsätze") : title(account, ledger))
         .navigationSubtitle(subtitle(shown, account, ledger))
         .onChange(of: model.wantsPrint) { printIfAsked(visible) }
         .onAppear { printIfAsked(visible) }
@@ -181,20 +183,27 @@ struct BookingsPage: View {
         .toolbar {
             #if os(iOS)
             ToolbarItem {
-                Button(editing.isEditing ? "Fertig" : "Auswählen", systemImage: editing.isEditing ? "checkmark" : "checklist") {
+                Button(editing.isEditing ? loc("Fertig") : loc("Auswählen"), systemImage: editing.isEditing ? "checkmark" : "checklist") {
                     editing = editing.isEditing ? .inactive : .active
                     model.selection = []
                 }
             }
             if !narrow {
-                ToolbarItem { Button("Details", systemImage: "sidebar.trailing") { model.showInspector.toggle() } }
+                ToolbarItem { Button(loc("Details"), systemImage: "sidebar.trailing") { model.showInspector.toggle() } }
             }
             if editing.isEditing, !model.selection.isEmpty {
-                ToolbarItem { Menu("Auswahl bearbeiten", systemImage: "ellipsis") { actions(model.selection) } }
+                ToolbarItem { Menu(loc("Auswahl bearbeiten"), systemImage: "ellipsis") { actions(model.selection) } }
             }
-            ToolbarItem { Button("Drucken", systemImage: "printer") { printOut(visible) }.disabled(visible.isEmpty) }
+            ToolbarItem { Button(loc("Drucken"), systemImage: "printer") { printOut(visible) }.disabled(visible.isEmpty) }
             #else
-            if !isCategory { ToolbarItem { FetchButton() } }
+            ToolbarItem { ViewPicker() }
+            ToolbarItem { ShareBookings() }
+            ToolbarSpacer(.fixed)
+            if !isCategory {
+                ToolbarItem { FetchButton(isShort: true) }
+                if model.canPayHere { ToolbarItem { PayButton() } }
+                ToolbarSpacer(.fixed)
+            }
             #endif
             ToolbarItem {
                 Button("Neuer Umsatz", systemImage: "plus") { model.newBooking() }
@@ -208,7 +217,7 @@ struct BookingsPage: View {
                 #if os(macOS)
                 .toolbar {
                     ToolbarItem {
-                        Button("Details", systemImage: "sidebar.trailing") { model.showInspector.toggle() }
+                        Button("Details", systemImage: "sidebar.trailing") { model.toggleDetails() }
                             .help("Details ein- oder ausblenden")
                     }
                 }
@@ -219,7 +228,21 @@ struct BookingsPage: View {
     }
 
     private func title(_ account: Account?, _ ledger: Ledger) -> String {
-        account?.name ?? model.categoryID.map(ledger.tree.path) ?? (model.place == .uncategorized ? "Ohne Kategorie" : "Alle Konten")
+        account?.name ?? model.categoryID.map(ledger.tree.path) ?? (model.place == .uncategorized ? loc("Ohne Kategorie") : loc("Alle Konten"))
+    }
+
+    /// Nothing is left out, except whole months.
+    private var isWhole: Bool {
+        var limits = model.limits
+        limits.period = .all
+        return model.filter == .all && limits == BookingLimits() && model.search.trimmingCharacters(in: .whitespaces).isEmpty
+    }
+
+    /// A new month begins with what the last one left, also before its first booking.
+    private func months(_ shown: Shown, _ carries: [Date: MonthCarry]) -> [Shown.Month] {
+        let now = Analysis.startOfMonth(.now)
+        guard model.limits.period == .all, carries[now] != nil, let first = shown.months.first, first.id < now else { return shown.months }
+        return [Shown.Month(id: now, lines: [], sum: 0)] + shown.months
     }
 
     /// What the place in the sidebar holds, before any filter.
@@ -297,21 +320,21 @@ struct BookingsPage: View {
     }
 
     private func subtitle(_ shown: Shown, _ account: Account?, _ ledger: Ledger) -> String {
-        let count = shown.bookings.count == 1 ? "1 Umsatz" : "\(shown.bookings.count) Umsätze"
+        let count = shown.bookings.count == 1 ? loc("1 Umsatz") : loc("\(shown.bookings.count) Umsätze")
         if let account {
             let balance = ledger.balance(of: account)
-            let free = account.kind == AccountKind.card.rawValue && account.limitCents > 0 ? " · \(Money.format(account.limitCents + min(0, balance))) verfügbar" : ""
+            let free = account.kind == AccountKind.card.rawValue && account.limitCents > 0 ? loc(" · \(Money.format(account.limitCents + min(0, balance))) verfügbar") : ""
             return "\(Money.format(balance))\(free) · \(count)"
         }
-        return "\(count) · Summe \(Money.format(shown.sum))"
+        return loc("\(count) · Summe \(Money.format(shown.sum))")
     }
 
     /// Prints what the list shows, with the same filter and search.
     private func printOut(_ list: [Booking], note: String? = nil) {
         let ledger = model.ledger, names = Dictionary(accounts.map { ($0.uid, $0.name) }, uniquingKeysWith: { a, _ in a })
         let account = accounts.first { $0.uid == model.accountID }
-        BookingPrint(title: "Umsätze: \(title(account, ledger))", note: note ?? printNote(ledger), rows: list.map {
-            .init(date: $0.date, name: $0.title, purpose: $0.payee.isEmpty ? "" : $0.purpose, category: $0.categoryID.map(ledger.tree.path) ?? "Ohne Kategorie",
+        BookingPrint(title: loc("Umsätze: \(title(account, ledger))"), note: note ?? printNote(ledger), rows: list.map {
+            .init(date: $0.date, name: $0.title, purpose: $0.payee.isEmpty ? "" : $0.purpose, category: $0.categoryID.map(ledger.tree.path) ?? loc("Ohne Kategorie"),
                   account: names[$0.accountID] ?? "", cents: $0.cents)
         }).run()
     }
@@ -321,14 +344,14 @@ struct BookingsPage: View {
         var parts: [String] = []
         switch model.filter {
         case .all: break
-        case .uncategorized: parts.append("ohne Kategorie")
+        case .uncategorized: parts.append(loc("ohne Kategorie"))
         case .category(let id): parts.append(ledger.tree.path(of: id))
         case .tag(let tag): parts.append("#\(tag)")
         }
-        if model.limits != BookingLimits() { parts.append("eingeschränkt nach Zeitraum, Status oder Betrag") }
+        if model.limits != BookingLimits() { parts.append(loc("eingeschränkt nach Zeitraum, Status oder Betrag")) }
         let query = model.search.trimmingCharacters(in: .whitespaces)
-        if !query.isEmpty { parts.append("Suche „\(query)“") }
-        return parts.isEmpty ? "" : "Gefiltert: " + parts.joined(separator: ", ")
+        if !query.isEmpty { parts.append(loc("Suche „\(query)“")) }
+        return parts.isEmpty ? "" : loc("Gefiltert: ") + parts.joined(separator: ", ")
     }
 
     private func printIfAsked(_ visible: [Booking]) {
@@ -364,12 +387,12 @@ struct BookingsPage: View {
                 Button("Alle Tags entfernen") { model.setTags(Dictionary(ids.map { ($0, "") }, uniquingKeysWith: { a, _ in a }), undo: undo) }
             }
         }
-        Button(ids.count == 1 ? "Umsatz drucken …" : "Auswahl drucken …", systemImage: "printer") { printOut(bookings.filter { ids.contains($0.uid) }, note: "Auswahl") }
+        Button(ids.count == 1 ? "Umsatz drucken …" : "Auswahl drucken …", systemImage: "printer") { printOut(bookings.filter { ids.contains($0.uid) }, note: loc("Auswahl")) }
         if ids.count == 1, bookings.contains(where: { ids.contains($0.uid) && $0.cents < 0 }) { Button("Als Vertrag anlegen …", systemImage: "signature") { model.sheet = .contract(nil, from: ids.first) } }
         if ids.count == 1 { Button("Regel erstellen …", systemImage: "wand.and.stars") { model.sheet = .rule(nil, from: ids.first) } }
         if ids.count == 1, let one = bookings.first(where: { ids.contains($0.uid) }), let iban = one.payeeIBAN {
             Button("Empfänger speichern", systemImage: "star") { model.attempt { try model.desk.savePayee(one.title, iban) } }.disabled(model.desk.savedPayee(iban) != nil)
-            Button("Überweisen …", systemImage: "arrow.up.right.circle") { model.pay(.init(PaymentTemplate(payee: one.title, iban: iban))) }
+            Button("Überweisen …", systemImage: BankSymbol.pay) { model.pay(.init(PaymentTemplate(payee: one.title, iban: iban))) }
         }
         Divider()
         Button("Löschen", systemImage: "trash", role: .destructive) { model.delete(ids, undo: undo) }
@@ -432,8 +455,8 @@ enum BankWords {
     static func pairs(_ booking: Booking) -> [(name: String, text: String)] {
         let account = booking.otherAccount, bic = booking.otherBIC
         let name = BankList.code(iban: account).flatMap { code in BankBook.shared.names[code] } ?? ""
-        return [("Umsatzart", booking.bankKind == booking.purpose ? "" : booking.bankKind),
-                ("Konto", IBAN.isValid(account) ? IBAN.format(account) : account), ("Bank", [bic, name].filter { !$0.isEmpty }.joined(separator: " / "))].filter { !$0.1.isEmpty }
+        return [(loc("Umsatzart"), booking.bankKind == booking.purpose ? "" : booking.bankKind),
+                (loc("Konto"), IBAN.isValid(account) ? IBAN.format(account) : account), (loc("Bank"), [bic, name].filter { !$0.isEmpty }.joined(separator: " / "))].filter { !$0.1.isEmpty }
     }
 }
 
@@ -452,6 +475,49 @@ private struct BankLines: View {
                 .font(.app(.callout)).foregroundStyle(.secondary).lineLimit(2)
                 .frame(maxWidth: .infinity, alignment: .leading)
         }
+    }
+}
+
+/// The name of a month and where the money stands at its end. Below: what came from the month before, and the month's own result.
+private struct MonthHeader: View {
+    @Environment(\.isNarrow) private var narrow
+    let month: Date, sum: Int
+    /// nil while something is filtered: then there is only the sum.
+    let carry: MonthCarry?
+    let account: Account?
+
+    var body: some View {
+        VStack(spacing: Space.xs) {
+            HStack(spacing: Space.sm) {
+                Text(month.formatted(.dateTime.month(.wide).year().locale(german)))
+                Spacer(minLength: Space.sm)
+                if let carry {
+                    Text("Stand").font(.app(.callout)).foregroundStyle(.secondary)
+                    Amount(cents: carry.after)
+                } else { Amount(cents: sum, signed: true) }
+            }
+            .font(.app(.body).weight(.semibold))
+            if let carry {
+                HStack(spacing: Space.sm) {
+                    Text(source(carry.before)).foregroundStyle(.secondary)
+                    Amount(cents: carry.before)
+                    Spacer(minLength: Space.sm)
+                    Text(narrow ? "Monat" : "In diesem Monat").foregroundStyle(.secondary)
+                    Amount(cents: carry.sum, signed: true)
+                }
+                .font(.app(.callout)).lineLimit(1)
+            }
+        }
+        .accessibilityElement(children: .combine)
+        .help(carry == nil ? "Summe der gezeigten Umsätze" : "Stand am Ende des Monats: Übertrag aus dem Monat davor plus Eingänge, minus Ausgänge")
+    }
+
+    /// "Dispo" only where a bank lends money on the account itself.
+    private func source(_ cents: Int) -> String {
+        let before = Day.calendar.date(byAdding: .month, value: -1, to: month) ?? month
+        let name = before.formatted(.dateTime.month(narrow ? .abbreviated : .wide).locale(german))
+        let word = cents < 0 && account?.kind == AccountKind.giro.rawValue ? loc("Dispo") : cents < 0 && account?.kind == AccountKind.card.rawValue ? loc("Offen") : loc("Übertrag")
+        return loc("\(word) aus \(name)")
     }
 }
 
@@ -479,7 +545,7 @@ private struct DayBar: View {
 
     private var name: String {
         let date = day.formatted(.dateTime.day().month(.wide).locale(german)), calendar = Day.calendar
-        let word = calendar.isDateInToday(day) ? "Heute" : calendar.isDateInYesterday(day) ? "Gestern" : day.formatted(.dateTime.weekday(.wide).locale(german))
+        let word = calendar.isDateInToday(day) ? loc("Heute") : calendar.isDateInYesterday(day) ? loc("Gestern") : day.formatted(.dateTime.weekday(.wide).locale(german))
         return "\(word), \(date)"
     }
 }
@@ -549,7 +615,7 @@ private struct BookingLine: View {
             .frame(width: columns.day)
             VStack(alignment: .leading, spacing: Space.xs) {
                 HStack(spacing: Space.sm) {
-                    if let provider = account?.bankProvider { BankTile(provider: provider, size: 16).help(account?.name ?? "") }
+                    PayeeLogo(booking.payee, booking.purpose, size: 20) { if let provider = account?.bankProvider { BankTile(provider: provider).help(account?.name ?? "") } }
                     Text(booking.title).font(.app(.body).weight(.bold)).lineLimit(1)
                 }
                 if !below.isEmpty { Text(below).font(.app(columns.isTight ? .callout : .body)).foregroundStyle(.secondary).lineLimit(1).help(below) }
@@ -612,7 +678,7 @@ struct BookingRow: View {
 
     var body: some View {
         HStack(spacing: Space.md) {
-            CategoryTile(category: category)
+            PayeeLogo(booking.payee, booking.purpose) { CategoryTile(category: category) }
             VStack(alignment: .leading, spacing: 0) {
                 Text(booking.title).fontWeight(.medium).lineLimit(1)
                 Text(detail).font(.app(.callout)).foregroundStyle(.secondary).lineLimit(1)
@@ -632,7 +698,7 @@ struct BookingRow: View {
     }
 
     private var detail: String {
-        let parts = [showsDate ? Day.text(booking.date) : "", category?.name ?? "Ohne Kategorie", Tags.split(booking.tags).map { "#\($0)" }.joined(separator: " "), showsDate ? "" : booking.purpose]
+        let parts = [showsDate ? Day.text(booking.date) : "", category?.name ?? loc("Ohne Kategorie"), Tags.split(booking.tags).map { "#\($0)" }.joined(separator: " "), showsDate ? "" : booking.purpose]
         return parts.filter { !$0.isEmpty }.joined(separator: " · ")
     }
 }
@@ -651,7 +717,7 @@ private struct BookingInspector: View {
                 Section {
                     VStack(alignment: .leading, spacing: Space.xs) {
                         Amount(cents: booking.cents, signed: true).font(.app(.title).weight(.semibold))
-                        Text(booking.title).font(.app(.headline))
+                        HStack(spacing: Space.sm) { PayeeLogo(booking.payee, booking.purpose, size: 24) { EmptyView() }; Text(booking.title).font(.app(.headline)) }
                         if !booking.purpose.isEmpty {
                             Text(booking.purpose).foregroundStyle(.secondary).textSelection(.enabled)
                         }
@@ -678,7 +744,7 @@ private struct BookingInspector: View {
                     }
                 }
                 Section {
-                    Field("Tags", text: $booking.tags, prompt: Text("z. B. Urlaub, Auto"))
+                    Field(loc("Tags"), text: $booking.tags, prompt: Text("z. B. Urlaub, Auto"))
                 }
                 Section("Notiz") {
                     TextField("Notiz", text: $booking.note, prompt: Text("Notiz hinzufügen"), axis: .vertical)
@@ -717,12 +783,12 @@ private struct PhoneRow: ViewModifier {
             .allowsHitTesting(!editing)
             .swipeActions(edge: .leading) {
                 if let booking {
-                    Button(booking.isDone ? "Unerledigt" : "Erledigt", systemImage: booking.isDone ? "circle" : "checkmark") { model.setDone([booking.uid], !booking.isDone) }
+                    Button(booking.isDone ? loc("Unerledigt") : loc("Erledigt"), systemImage: booking.isDone ? "circle" : "checkmark") { model.setDone([booking.uid], !booking.isDone) }
                         .tint(Palette.accent)
                 }
             }
             .swipeActions(edge: .trailing) {
-                if let booking { Button("Löschen", systemImage: "trash", role: .destructive) { model.delete([booking.uid], undo: undo) }.tint(.red) }
+                if let booking { Button(loc("Löschen"), systemImage: "trash", role: .destructive) { model.delete([booking.uid], undo: undo) }.tint(.red) }
             }
     }
 }

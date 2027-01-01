@@ -126,8 +126,8 @@ public enum ShareProblem: LocalizedError {
     case damaged, newer
     public var errorDescription: String? {
         switch self {
-        case .damaged: "Die Datei in iCloud Drive ist beschädigt."
-        case .newer: "Der Zugang stammt aus einer neueren Version. Aktualisiere FinanzVault auf diesem Gerät."
+        case .damaged: loc("Die Datei in iCloud Drive ist beschädigt.")
+        case .newer: loc("Der Zugang stammt aus einer neueren Version. Aktualisiere FinanzVault auf diesem Gerät.")
         }
     }
 }

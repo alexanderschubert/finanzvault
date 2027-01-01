@@ -6,8 +6,8 @@ public enum FinanzViewError: LocalizedError {
 
     public var errorDescription: String? {
         switch self {
-        case .notABackup: "Das ist kein FinanzView-Backup. Lade es in FinanzView unter Einstellungen > Daten & Export herunter."
-        case .version: "Dieses Backup hat ein Format, das FinanzVault noch nicht kennt."
+        case .notABackup: loc("Das ist kein FinanzView-Backup. Lade es in FinanzView unter Einstellungen > Daten & Export herunter.")
+        case .version: loc("Dieses Backup hat ein Format, das FinanzVault noch nicht kennt.")
         }
     }
 }
@@ -97,7 +97,7 @@ public struct FinanzViewBackup: Sendable {
         var foreign: [String] = [], outside: [String] = []
         for row in file.rows("accounts") {
             guard let id = row.int("id") else { continue }
-            let name = row.text("name").isEmpty ? "Konto" : row.text("name")
+            let name = row.text("name").isEmpty ? loc("Konto") : row.text("name")
             guard ["", "EUR"].contains(row.text("currency").uppercased()) else { foreign.append(name); continue }
             let kind = switch row.text("type") {
             case "savings", "investment": "savings"
@@ -114,8 +114,8 @@ public struct FinanzViewBackup: Sendable {
                                   openingCents: row.cents("opening_balance") ?? 0, deleted: deleted, card: info, iban: IBAN.clean(row.text("iban"))))
             if !deleted, row.has("include_in_total"), !row.bool("include_in_total") { outside.append(name) }
         }
-        note(foreign, "Konten in anderer Währung fehlen")
-        note(outside, "In FinanzView nicht im Gesamtvermögen, hier schon")
+        note(foreign, loc("Konten in anderer Währung fehlen"))
+        note(outside, loc("In FinanzView nicht im Gesamtvermögen, hier schon"))
     }
 
     private mutating func readCategories(_ file: Row, now: Date) -> [Int: UUID] {
@@ -124,7 +124,7 @@ public struct FinanzViewBackup: Sendable {
         var ids: [Int: UUID] = [:], position: [Int: Int] = [:], used: Set<String> = [], families: [Int: Set<Int>] = [:]
         for row in rows {
             guard let id = row.int("id") else { continue }
-            var name = row.text("name").isEmpty ? "Kategorie" : row.text("name")
+            var name = row.text("name").isEmpty ? loc("Kategorie") : row.text("name")
             // FinanzView has one level as well.
             var prefix = "", parent: UUID?
             if let top = row.int("parent_id"), top != id, let above = byID[top], above.int("parent_id") == nil {
@@ -133,7 +133,7 @@ public struct FinanzViewBackup: Sendable {
                 families[top, default: []].insert(id)
             }
             // FinanzView allows one name for income and for expenses.
-            if used.contains((prefix + name).lowercased()) { name += row.text("type") == "income" ? " (Einnahmen)" : " (Ausgaben)" }
+            if used.contains((prefix + name).lowercased()) { name += row.text("type") == "income" ? loc(" (Einnahmen)") : loc(" (Ausgaben)") }
             var number = 2
             let base = name
             while !used.insert((prefix + name).lowercased()).inserted { name = "\(base) \(number)"; number += 1 }
@@ -149,7 +149,7 @@ public struct FinanzViewBackup: Sendable {
             // Keywords are separated by commas.
             if word.contains(",") { badRules.append(word) } else { categories[index].keywords.append(word) }
         }
-        note(badRules, "Regeln mit Komma fehlen")
+        note(badRules, loc("Regeln mit Komma fehlen"))
 
         var badBudgets: [String] = []
         for budget in file.rows("budgets") where !budget.has("is_active") || budget.bool("is_active") {
@@ -164,7 +164,7 @@ public struct FinanzViewBackup: Sendable {
                 badBudgets.append(budget.text("name"))
             }
         }
-        note(badBudgets, "Budgets fehlen, weil sie nicht monatlich für genau eine Kategorie gelten")
+        note(badBudgets, loc("Budgets fehlen, weil sie nicht monatlich für genau eine Kategorie gelten"))
         return ids
     }
 
@@ -179,7 +179,7 @@ public struct FinanzViewBackup: Sendable {
             }
             let type = row.text("type"), bank = row.text("merchant")
             let reference = row.text("reference")
-            let text = [row.text("notes"), reference.isEmpty ? "" : "Referenz: \(reference)"].filter { !$0.isEmpty }
+            let text = [row.text("notes"), reference.isEmpty ? "" : loc("Referenz: \(reference)")].filter { !$0.isEmpty }
             let tags = row.rows("tags").map { $0.text("name").replacingOccurrences(of: ",", with: " ") }.joined(separator: ", ")
             func add(_ part: String, _ account: UUID, _ cents: Int) {
                 guard known.contains(account) else { return }
@@ -198,14 +198,14 @@ public struct FinanzViewBackup: Sendable {
                 add("booking-in", Self.id("account", target), amount)
             }
         }
-        if unreadable > 0 { notes.append("Nicht lesbare Buchungen fehlen: \(unreadable)") }
+        if unreadable > 0 { notes.append(loc("Nicht lesbare Buchungen fehlen: \(unreadable)")) }
     }
 
     private mutating func readLoans(_ file: Row, now: Date) {
         var rebased: [String] = [], skipped: [String] = []
         for row in file.rows("loans") {
             guard let id = row.int("id"), let principal = row.cents("principal_amount"), principal > 0 else { continue }
-            let name = row.text("name").isEmpty ? "Kredit" : row.text("name")
+            let name = row.text("name").isEmpty ? loc("Kredit") : row.text("name")
             let payments = row.rows("payments")
             let regular = payments.filter { $0.text("payment_type") != "extra" }
             guard let rate = row.cents("installment_amount"), rate > 0,
@@ -238,8 +238,8 @@ public struct FinanzViewBackup: Sendable {
             loans.append(.init(id: Self.id("loan", id), name: name,
                                lender: row.text("creditor_name"), terms: terms))
         }
-        note(rebased, "Kredite beginnen mit der heutigen Restschuld statt mit dem ursprünglichen Betrag")
-        note(skipped, "Kredite fehlen, weil sie abbezahlt sind oder Angaben fehlen")
+        note(rebased, loc("Kredite beginnen mit der heutigen Restschuld statt mit dem ursprünglichen Betrag"))
+        note(skipped, loc("Kredite fehlen, weil sie abbezahlt sind oder Angaben fehlen"))
     }
 
     private mutating func readPlan(_ file: Row, now: Date) {
@@ -264,16 +264,16 @@ public struct FinanzViewBackup: Sendable {
             }
         }
         if months.count > 1 {
-            notes.append("Vom Monatsplan kommt nur der Stand \(month.formatted(.dateTime.month(.wide).year().locale(Locale(identifier: "de_DE")))) mit")
+            notes.append(loc("Vom Monatsplan kommt nur der Stand \(month.formatted(.dateTime.month(.wide).year().locale(Language.locale))) mit"))
         }
-        note(covered, "Planposten entfallen, weil die Kreditrate von selbst im Plan steht")
+        note(covered, loc("Planposten entfallen, weil die Kreditrate von selbst im Plan steht"))
     }
 
     private mutating func readRest(_ file: Row, categories ids: [Int: UUID]) {
         let known = Set(accounts.map(\.id))
         var skipped: [String] = []
         for row in file.rows("recurring_transactions") {
-            let name = row.text("description").isEmpty ? "Wiederkehrend" : row.text("description")
+            let name = row.text("description").isEmpty ? loc("Wiederkehrend") : row.text("description")
             let steps = ["weekly": 0, "monthly": 1, "quarterly": 3, "yearly": 12]
             guard let id = row.int("id"), let account = row.int("account_id").map({ Self.id("account", $0) }), known.contains(account),
                   !row.has("is_active") || row.bool("is_active"), let months = steps[row.text("frequency")],
@@ -285,16 +285,16 @@ public struct FinanzViewBackup: Sendable {
                                    account: account, category: row.int("category_id").flatMap { ids[$0] }, months: months,
                                    next: next, end: row.day("end_date")))
         }
-        note(skipped, "Wiederkehrende Buchungen fehlen, weil sie beendet sind oder Angaben fehlen")
+        note(skipped, loc("Wiederkehrende Buchungen fehlen, weil sie beendet sind oder Angaben fehlen"))
         note(file.rows("credit_cards").filter { $0.int("card_account_id") == nil }.map { $0.text("name") },
-             "Kreditkarten ohne eigenes Kartenkonto fehlen")
+             loc("Kreditkarten ohne eigenes Kartenkonto fehlen"))
     }
 
     // MARK: Helpers
 
     private mutating func note(_ names: [String], _ text: String) {
         guard !names.isEmpty else { return }
-        let more = names.count > 3 ? " und \(names.count - 3) weitere" : ""
+        let more = names.count > 3 ? loc(" und \(names.count - 3) weitere") : ""
         notes.append("\(text): \(names.prefix(3).joined(separator: ", "))\(more)")
     }
 

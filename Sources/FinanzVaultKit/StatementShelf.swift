@@ -17,6 +17,11 @@ public struct StatementInfo: Codable, Equatable, Identifiable, Sendable {
     public var sent: Date?
     /// When the person first opened it, on any device.
     public var seen: Date?
+    /// Any other letter of the bank. nil in files of earlier versions means: a statement.
+    public var notice: Bool?
+    /// What the letter is about, as the postbox calls it.
+    public var subject: String?
+    public var isNotice: Bool { notice == true }
     /// The last edit by the person, so devices know which one counts.
     public var changed: Date?
     var edited: Date { changed ?? added }
@@ -25,15 +30,19 @@ public struct StatementInfo: Codable, Equatable, Identifiable, Sendable {
 
     public var day: Date { to ?? from ?? year.flatMap { Day.calendar.date(from: DateComponents(year: $0, month: 12, day: 31)) } ?? added }
     public var title: String {
-        if let number, let year { return "Kontoauszug \(number)/\(year)" }
+        if isNotice {
+            if let subject, !subject.isEmpty { return subject }
+            return file.isEmpty ? loc("Mitteilung vom \(Day.text(day))") : file.lowercased().hasSuffix(".pdf") ? String(file.dropLast(4)) : file
+        }
+        if let number, let year { return loc("Kontoauszug \(number)/\(year)") }
         if !file.isEmpty { return file.hasSuffix(".pdf") || file.hasSuffix(".PDF") ? String(file.dropLast(4)) : file }
-        return "Kontoauszug vom \(Day.text(day))"
+        return loc("Kontoauszug vom \(Day.text(day))")
     }
     /// A name for the exported file, without signs that file systems refuse.
     public var exportName: String {
         let c = Day.calendar.dateComponents([.year, .month, .day], from: day)
-        var parts = [String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0), "Kontoauszug"]
-        if let number { parts.append("Nr. \(number)") }
+        var parts = [String(format: "%04d-%02d-%02d", c.year ?? 0, c.month ?? 0, c.day ?? 0), isNotice ? loc("Mitteilung") : loc("Kontoauszug")]
+        if isNotice { parts.append(String(title.prefix(80))) } else if let number { parts.append(loc("Nr. \(number)")) }
         if !accountName.isEmpty { parts.append(accountName) }
         return parts.joined(separator: " ").map { "/\\:?*\"<>|\n\r".contains($0) ? "-" : String($0) }.joined() + ".pdf"
     }
@@ -192,6 +201,22 @@ public enum StatementGuess {
         let name = name.precomposedStringWithCanonicalMapping.lowercased()
         guard name.hasSuffix(".pdf") else { return false }
         return name.contains(/konto.*(auszug|auszüge|auszuege)/) || name.contains(/kreditkarten?-?_?(abrechnung|auszug)/)
+    }
+
+    /// For the postbox of a savings bank, where statements lie between all other letters.
+    /// A letter may well mention a statement, so in the text only its number counts.
+    public static func isNotice(name: String, subject: String, text: String) -> Bool {
+        let words = (name + " " + subject).precomposedStringWithCanonicalMapping.lowercased()
+        // About statements, not one of them.
+        if words.contains(/information|hinweis|mitteilung|änderung|bedingung|preis|einstellung|umstellung/) { return true }
+        if isStatement(name: name) || words.contains(/konto-?\s?ausz[uü]g|kontoauszuege|(kreditkarten?|karten)-?\s?(abrechnung|umsatzaufstellung)|\bauszug\s*(nr\.?\s*)?\d/) { return false }
+        return text.prefix(1_500).firstMatch(of: /(?i)kontoauszug\s*(?:nr\.?|nummer)?\s*\d{1,4}\s*\/\s*20\d{2}/) == nil
+    }
+
+    /// The subject in a row of the postbox, without its days and the words of its buttons.
+    public static func subject(_ row: String) -> String {
+        let plain = row.replacing(/\b\d{1,2}\.\d{1,2}\.(20)?\d{2}\b(,?\s*\d{1,2}:\d{2}(\s*Uhr)?)?/, with: " ").replacing(/(?i)\b(ungelesen|gelesen|neu|pdf|dokument|öffnen|herunterladen|anzeigen)\b/, with: " ")
+        return String(plain.split(whereSeparator: \.isWhitespace).joined(separator: " ").trimmingCharacters(in: .init(charactersIn: " -–|·,;:")).prefix(100))
     }
 
     public static func fill(_ info: inout StatementInfo, name: String, text: String, accounts: [(id: UUID, name: String, iban: String)], now: Date = .now) {

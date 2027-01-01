@@ -27,6 +27,7 @@ struct SettingsView: View {
             case .security: SecuritySettings()
             case .appearance: AppearanceSettings()
             #if os(macOS)
+            case .refresh: RefreshSettings()
             case .bank: BankSettings()
             case .psd2: OpenBankingSettings()
             case .paperless: PaperlessSettings()
@@ -43,7 +44,7 @@ struct SettingsView: View {
 enum SettingsTab: String, CaseIterable, Identifiable {
     case general
     #if os(macOS)
-    case bank, psd2, paperless
+    case refresh, bank, psd2, paperless
     #endif
     case security, appearance
 
@@ -51,14 +52,15 @@ enum SettingsTab: String, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .general: "Allgemein"
+        case .general: loc("Allgemein")
         #if os(macOS)
-        case .bank: "Kontoabruf"
+        case .refresh: loc("Aktualisierung")
+        case .bank: loc("Bankzugang")
         case .psd2: "PSD2"
-        case .paperless: "Kontoauszüge"
+        case .paperless: loc("Kontoauszüge")
         #endif
-        case .security: "Sicherheit"
-        case .appearance: "Darstellung"
+        case .security: loc("Sicherheit")
+        case .appearance: loc("Darstellung")
         }
     }
 
@@ -66,6 +68,7 @@ enum SettingsTab: String, CaseIterable, Identifiable {
         switch self {
         case .general: "gearshape"
         #if os(macOS)
+        case .refresh: "arrow.clockwise"
         case .bank: "building.columns"
         case .psd2: "link"
         case .paperless: "doc.text"
@@ -88,12 +91,13 @@ struct GeneralSettings: View {
                 Button("Im Finder zeigen") { NSWorkspace.shared.activateFileViewerSelecting([Store.url]) }
             }
             #else
-            LabeledContent("Speicherort", value: "Auf \(ThisDevice.name)")
+            LabeledContent(loc("Speicherort"), value: loc("Auf \(ThisDevice.name)"))
             #endif
         } footer: {
             Text("Alle Daten liegen auf \(ThisDevice.name), in einer mit deinem Passwort verschlüsselten Datei.")
                 .foregroundStyle(.secondary)
         }
+        LanguageSettings()
         SyncSettings()
         #if os(macOS)
         MenuBarSettings()
@@ -131,9 +135,9 @@ struct ClearSheet: View {
         let accounts = model.phase == .unlocked ? model.fetch(Account.self).sorted { $0.createdAt < $1.createdAt } : []
         let ledger = model.ledger
         let count = chosen.reduce(0) { $0 + ledger.list(of: $1).count }
-        FormSheet(title: "Umsätze löschen", confirm: count == 0 && !chosen.isEmpty ? "Auf 0 setzen" : count == 1 ? "1 Umsatz löschen" : "\(count.formatted(.number.locale(german))) Umsätze löschen",
+        FormSheet(title: loc("Umsätze löschen"), confirm: count == 0 && !chosen.isEmpty ? loc("Auf 0 setzen") : count == 1 ? loc("1 Umsatz löschen") : loc("\(count.formatted(.number.locale(german))) Umsätze löschen"),
                   valid: count > 0 || resetsBalance && accounts.contains { chosen.contains($0.uid) && ($0.openingCents != 0 || $0.bankDay != nil) }, action: {
-            do { try model.deleteBookings(of: chosen, resetsBalance: resetsBalance) } catch { model.message = "Nichts gelöscht: \(error.localizedDescription)" }
+            do { try model.deleteBookings(of: chosen, resetsBalance: resetsBalance) } catch { model.message = loc("Nichts gelöscht: \(error.localizedDescription)") }
         }) {
             Section {
                 ForEach(accounts.filter { !$0.isPoints }) { account in
@@ -154,11 +158,11 @@ struct ClearSheet: View {
                 Toggle("Kontostand auf 0 € setzen", isOn: $resetsBalance)
             } footer: {
                 VStack(alignment: .leading, spacing: Space.sm) {
-                    Text("Konten, Kategorien, Regeln, Plan, wiederkehrende Buchungen und Kontoauszüge bleiben. " + (resetsBalance ? "Der Kontostand ist danach 0 €, bis du neue Umsätze holst." : "Der Kontostand bleibt der letzte der Bank. Ohne einen Stand der Bank zeigt er den Anfangssaldo."))
+                    Text(loc("Konten, Kategorien, Regeln, Plan, wiederkehrende Buchungen und Kontoauszüge bleiben. ") + (resetsBalance ? loc("Der Kontostand ist danach 0 €, bis du neue Umsätze holst.") : loc("Der Kontostand bleibt der letzte der Bank. Ohne einen Stand der Bank zeigt er den Anfangssaldo.")))
                     #if os(macOS)
                     Text("Vorher legt FinanzVault eine verschlüsselte Kopie neben deine Daten. Mit dem Abgleich verschwinden die Umsätze auch auf deinen anderen Geräten.")
                     #else
-                    Text("Mit dem Abgleich verschwinden die Umsätze auch auf deinen anderen Geräten. Speichere vorher eine Sicherung, wenn du sie noch brauchst.")
+                    Text(loc("Mit dem Abgleich verschwinden die Umsätze auch auf deinen anderen Geräten. Speichere vorher eine Sicherung, wenn du sie noch brauchst."))
                     #endif
                 }
                 .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)

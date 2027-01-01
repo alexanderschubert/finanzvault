@@ -6,4 +6,5 @@ source ${0:A:h}/ids.sh
 rm -rf ~/Library/Saved\ Application\ State/$FV_ID.savedState
 store=/tmp/FinanzVault-self/db.fvault
 rm -rf ${store:h}
-APP_SYNC=${store:h}/sync/FinanzVault.fvault APP_STORE=$store $dev_app/Contents/MacOS/FinanzVault --selftest
+# The language first: a value left over at the end counts as a file to open, and then no window comes.
+APP_SYNC=${store:h}/sync/FinanzVault.fvault APP_STORE=$store $dev_app/Contents/MacOS/FinanzVault -AppleLanguages "(${APP_LANG:-de})" --selftest "$@"
