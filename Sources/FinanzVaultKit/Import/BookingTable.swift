@@ -70,7 +70,7 @@ enum BookingTable {
             }
             return account
         }
-        let notes = divided > 0 ? ["\(divided) Umsätze waren in \(c.app) aufgeteilt. Bitte prüfe, ob sie nicht doppelt zählen."] : []
+        let notes = divided > 0 ? [loc("\(divided) Umsätze waren in \(c.app) aufgeteilt. Bitte prüfe, ob sie nicht doppelt zählen.")] : []
         return ImportFile(app: c.app, accounts: accounts, notes: notes)
     }
 

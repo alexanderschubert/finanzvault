@@ -4,7 +4,7 @@ import Foundation
 public struct AppRelease: Equatable, Sendable {
     public enum Problem: LocalizedError {
         case unreadable
-        public var errorDescription: String? { "Die Antwort von GitHub lässt sich nicht lesen. Versuche es später noch einmal." }
+        public var errorDescription: String? { loc("Die Antwort von GitHub lässt sich nicht lesen. Versuche es später noch einmal.") }
     }
     public static let file = "FinanzVault.dmg", home = "github.com/alexanderschubert/finanzvault"
     public static var feed: URL { URL(string: "https://api.github.com/repos/alexanderschubert/finanzvault/releases/latest")! }

@@ -11,7 +11,8 @@ if [[ "$identity" == "-" || -z "$FV_TEAM" ]]; then
   exit 0
 fi
 appex="$app/Contents/PlugIns/FinanzVaultWidget.appex"
-mkdir -p "$appex/Contents/MacOS"
+mkdir -p "$appex/Contents/MacOS" "$appex/Contents/Resources"
+cp -RX "$here/Resources/de.lproj" "$here/Resources/en.lproj" "$appex/Contents/Resources/"
 cp "$binary" "$appex/Contents/MacOS/FinanzVaultWidget"
 info="$app/Contents/Info.plist"
 version=$(/usr/libexec/PlistBuddy -c 'Print :CFBundleShortVersionString' "$info")

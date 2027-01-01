@@ -107,8 +107,8 @@ struct WidgetSettings: View {
         Section {
             Toggle("Widgets dürfen Beträge zeigen", isOn: .init(get: { isOn }, set: { model.setWidgets($0) })).disabled(model.phase != .unlocked)
             if isOn, model.phase == .unlocked {
-                choices("Kredite im Widget", model.widgetLoans.map { ($0.uid, $0.name) })
-                choices("Budgets im Widget", model.widgetBudgets.map { ($0.uid, $0.name) })
+                choices(loc("Kredite im Widget"), model.widgetLoans.map { ($0.uid, $0.name) })
+                choices(loc("Budgets im Widget"), model.widgetBudgets.map { ($0.uid, $0.name) })
             }
         } footer: {
             Text("Widgets sind auch sichtbar, wenn FinanzVault gesperrt ist. Dafür liegen Kontostände, Monatssummen, die letzten 10 Umsätze und die gewählten Kredite und Budgets unverschlüsselt auf \(ThisDevice.name). Schaltest du es aus, werden sie gelöscht.")

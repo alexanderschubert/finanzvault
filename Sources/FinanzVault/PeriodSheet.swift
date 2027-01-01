@@ -8,14 +8,14 @@ extension BookingPeriod {
     /// The way `parse` understands it again.
     var title: String {
         switch self {
-        case .all, .span(nil, nil): "Alle anzeigen"
-        case .lastDays(let days): "Letzte \(days) Tage"
+        case .all, .span(nil, nil): loc("Alle anzeigen")
+        case .lastDays(let days): loc("Letzte \(days) Tage")
         case .month(let date): date.formatted(.dateTime.month(.wide).year().locale(german))
         case .year(let date): String(Day.calendar.component(.year, from: date))
         case .day(let date): Day.text(date)
         case .span(let first?, let last?): "\(Day.text(first)) – \(Day.text(last))"
-        case .span(let first?, nil): "ab \(Day.text(first))"
-        case .span(nil, let last?): "bis \(Day.text(last))"
+        case .span(let first?, nil): loc("ab \(Day.text(first))")
+        case .span(nil, let last?): loc("bis \(Day.text(last))")
         }
     }
 }
@@ -29,14 +29,14 @@ struct PeriodSheet: View {
 
     var body: some View {
         let typed = BookingPeriod.parse(text), isEmpty = text.trimmingCharacters(in: .whitespaces).isEmpty
-        FormSheet(title: "Zeitraum", confirm: "Anzeigen", valid: typed != nil, action: { if let typed { period = typed } }) {
+        FormSheet(title: loc("Zeitraum"), confirm: loc("Anzeigen"), valid: typed != nil, action: { if let typed { period = typed } }) {
             Section {
-                Field("Jahr oder Datum", text: $text, prompt: Text("z. B. 2024"))
+                Field(loc("Jahr oder Datum"), text: $text, prompt: Text("z. B. 2024"))
                     #if os(iOS)
                     .keyboardType(.numbersAndPunctuation)
                     #endif
             } footer: {
-                Text(isEmpty ? "Zum Beispiel 2024, 03.2024, 15.03.2024, 2022 – 2024 oder ab 2023." : typed.map(Self.explain) ?? "Das ist kein Jahr oder Datum. Schreibe zum Beispiel 2024, 03.2024 oder 15.03.2024.")
+                Text(isEmpty ? loc("Zum Beispiel 2024, 03.2024, 15.03.2024, 2022 – 2024 oder ab 2023.") : typed.map(Self.explain) ?? loc("Das ist kein Jahr oder Datum. Schreibe zum Beispiel 2024, 03.2024 oder 15.03.2024."))
                     .foregroundStyle(typed == nil && !isEmpty ? AnyShapeStyle(Tone.warning) : AnyShapeStyle(.secondary)).fixedSize(horizontal: false, vertical: true)
             }
             Section("Oder im Kalender wählen") {
@@ -54,9 +54,9 @@ struct PeriodSheet: View {
     private static func explain(_ period: BookingPeriod) -> String {
         guard let range = period.range() else { return "" }
         let end = range.upperBound == .distantFuture ? nil : Day.calendar.date(byAdding: .day, value: -1, to: range.upperBound)
-        if range.lowerBound == .distantPast { return "Zeigt alles bis \(Day.text(end ?? .now))." }
-        guard let end else { return "Zeigt alles ab \(Day.text(range.lowerBound))." }
-        return range.lowerBound == end ? "Zeigt nur den \(Day.text(end))." : "Zeigt \(Day.text(range.lowerBound)) bis \(Day.text(end))."
+        if range.lowerBound == .distantPast { return loc("Zeigt alles bis \(Day.text(end ?? .now)).") }
+        guard let end else { return loc("Zeigt alles ab \(Day.text(range.lowerBound)).") }
+        return range.lowerBound == end ? loc("Zeigt nur den \(Day.text(end)).") : loc("Zeigt \(Day.text(range.lowerBound)) bis \(Day.text(end)).")
     }
 
     /// The calendars show what was typed.

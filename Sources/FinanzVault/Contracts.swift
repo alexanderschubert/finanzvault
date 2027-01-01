@@ -48,7 +48,7 @@ final class Contract {
 
     static func after(_ text: String) -> ContractTerm.After { text == "ends" ? .ends : Int(text).map { .extends(max(1, $0)) } ?? .open }
     static let rhythms = [1, 2, 3, 6, 12, 24]
-    static func rhythmName(_ months: Int) -> String { [1: "monatlich", 3: "vierteljährlich", 6: "halbjährlich", 12: "jährlich", 24: "alle 2 Jahre"][months] ?? "alle \(months) Monate" }
+    static func rhythmName(_ months: Int) -> String { [1: loc("monatlich"), 3: loc("vierteljährlich"), 6: loc("halbjährlich"), 12: loc("jährlich"), 24: loc("alle 2 Jahre")][months] ?? loc("alle \(months) Monate") }
 }
 
 extension Archive.ContractRecord {
@@ -62,14 +62,14 @@ extension Archive.ContractRecord {
 extension ContractKind {
     var title: String {
         switch self {
-        case .subscription: "Abos und Streaming"
-        case .phone: "Handy und Internet"
-        case .insurance: "Versicherungen"
-        case .energy: "Strom, Gas und Wasser"
-        case .home: "Wohnen"
-        case .sport: "Sport und Vereine"
-        case .fees: "Gebühren und Beiträge"
-        case .other: "Weitere Verträge"
+        case .subscription: loc("Abos und Streaming")
+        case .phone: loc("Handy und Internet")
+        case .insurance: loc("Versicherungen")
+        case .energy: loc("Strom, Gas und Wasser")
+        case .home: loc("Wohnen")
+        case .sport: loc("Sport und Vereine")
+        case .fees: loc("Gebühren und Beiträge")
+        case .other: loc("Weitere Verträge")
         }
     }
     var symbol: String {
@@ -193,21 +193,21 @@ extension Contract {
     /// How long it runs, in one line.
     func termText(_ now: Date = .now) -> String {
         let term = term
-        if let cancelled { return term.isOver(now) ? "gekündigt, endete am \(Day.text(cancelled))" : "gekündigt, läuft bis \(Day.text(cancelled)), \(Self.left(cancelled, now))" }
-        if term.isOver(now), let ends { return "beendet am \(Day.text(ends))" }
+        if let cancelled { return term.isOver(now) ? loc("gekündigt, endete am \(Day.text(cancelled))") : loc("gekündigt, läuft bis \(Day.text(cancelled)), \(Self.left(cancelled, now))") }
+        if term.isOver(now), let ends { return loc("beendet am \(Day.text(ends))") }
         let chance = term.nextChance(now)
         if let end = term.currentEnd(now) {
-            return "läuft bis \(Day.text(end)), \(Self.left(end, now))" + (chance.map { ", kündbar bis \(Day.text($0.by))" + ($0.to == end ? "" : " zum \(Day.text($0.to))") } ?? "")
+            return loc("läuft bis \(Day.text(end)), \(Self.left(end, now))") + (chance.map { loc(", kündbar bis \(Day.text($0.by))") + ($0.to == end ? "" : loc(" zum \(Day.text($0.to))")) } ?? "")
         }
-        if ends == nil, after == "until" { return "läuft, bis du kündigst" + (chance.map { ", heute kündbar zum \(Day.text($0.to))" } ?? ", jederzeit kündbar") }
-        if let chance { return "unbefristet, heute kündbar zum \(Day.text(chance.to))" }
-        return ends == nil ? "Laufzeit noch nicht eingetragen" : "unbefristet, jederzeit kündbar"
+        if ends == nil, after == "until" { return loc("läuft, bis du kündigst") + (chance.map { loc(", heute kündbar zum \(Day.text($0.to))") } ?? loc(", jederzeit kündbar")) }
+        if let chance { return loc("unbefristet, heute kündbar zum \(Day.text(chance.to))") }
+        return ends == nil ? loc("Laufzeit noch nicht eingetragen") : loc("unbefristet, jederzeit kündbar")
     }
 
     static func left(_ end: Date, _ now: Date = .now) -> String {
         let parts = Day.calendar.dateComponents([.month, .day], from: Day.calendar.startOfDay(for: now), to: end), months = parts.month ?? 0, days = parts.day ?? 0
-        if months >= 24 { return "noch \(months / 12) Jahre" + (months % 12 > 0 ? " und \(months % 12) \(months % 12 == 1 ? "Monat" : "Monate")" : "") }
-        if months > 0 { return "noch \(months) \(months == 1 ? "Monat" : "Monate")" }
-        return days == 0 ? "endet heute" : "noch \(days) \(days == 1 ? "Tag" : "Tage")"
+        if months >= 24 { return loc("noch \(months / 12) Jahre") + (months % 12 > 0 ? loc(" und \(months % 12) \(months % 12 == 1 ? loc("Monat") : loc("Monate"))") : "") }
+        if months > 0 { return loc("noch \(months) \(months == 1 ? loc("Monat") : loc("Monate"))") }
+        return days == 0 ? loc("endet heute") : loc("noch \(days) \(days == 1 ? loc("Tag") : loc("Tage"))")
     }
 }

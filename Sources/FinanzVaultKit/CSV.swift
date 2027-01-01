@@ -45,8 +45,8 @@ public enum CSVError: LocalizedError {
 
     public var errorDescription: String? {
         switch self {
-        case .noHeader: "In der Datei fehlt eine Kopfzeile mit den Spalten Datum und Betrag."
-        case .encoding: "Die Textkodierung der Datei ist nicht lesbar."
+        case .noHeader: loc("In der Datei fehlt eine Kopfzeile mit den Spalten Datum und Betrag.")
+        case .encoding: loc("Die Textkodierung der Datei ist nicht lesbar.")
         }
     }
 }

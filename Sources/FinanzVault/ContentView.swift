@@ -31,6 +31,14 @@ struct ContentView: View {
         #if os(macOS)
         .onAppear { MenuBar.shared.reopen = { openWindow(id: "main") } }
         .onChange(of: model.phase == .unlocked, initial: true) { _, open in if open { Task { await model.fetchAtStart() } } }
+        // What is due in the postboxes, shortly after unlocking and then every half hour.
+        .task(id: model.phase == .unlocked) {
+            guard model.phase == .unlocked else { return }
+            do {
+                try await Task.sleep(for: .seconds(20))
+                while true { if model.sheet == nil { model.lookIntoPostboxes(); model.lookAtPayback() }; try await Task.sleep(for: .seconds(1_800)) }
+            } catch {}
+        }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in awake() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didResignActiveNotification)) { _ in Task { await model.sync() } }
         #else
@@ -155,10 +163,12 @@ struct MainView: View {
     @Environment(\.undoManager) private var undo
     @State private var dropTarget: DropTarget?
     @State private var drag = CategoryDrag()
+    @State private var accountDrag = AccountDrag()
     /// Categories marked with ⌘ or ⇧. They count while the open place is one of them.
     @State private var marked: Set<Place> = []
     @State private var doomed: Account?
     @AppStorage("sidebar.accounts") private var showsAccounts = true
+    @State private var isLow = false
     @AppStorage("sidebar.payments") private var showsPayments = true
     @AppStorage("sidebar.documents") private var showsDocuments = true
     @AppStorage("sidebar.planning") private var showsPlanning = true
@@ -191,6 +201,11 @@ struct MainView: View {
             default: break
             }
         }
+        .modifier(OffersAccess())
+        // One way after the other, each in its own window.
+        .onChange(of: model.sheet == nil) { _, closed in
+            if closed, !model.fetchQueue.isEmpty { Task { try? await Task.sleep(for: .seconds(0.6)); model.nextFetch() } }
+        }
         .sheet(item: $model.sheet) {
             SheetView(sheet: $0).environment(model).themed()
                 #if os(iOS)
@@ -199,10 +214,11 @@ struct MainView: View {
         }
         .fileImporter(isPresented: $model.choosingFile, allowedContentTypes: [.data], allowsMultipleSelection: true) { model.open($0) } onCancellation: { model.importTarget = nil }
         .fileExporter(isPresented: $model.exporting, item: model.exporting ? model.exportText() : nil,
-                      contentTypes: [.commaSeparatedText], defaultFilename: "FinanzVault-Umsätze.csv") { result in
+                      contentTypes: [.commaSeparatedText], defaultFilename: loc("FinanzVault-Umsätze.csv")) { result in
             if case .failure(let error) = result { model.message = error.localizedDescription }
         }
         #if os(macOS)
+        .onGeometryChange(for: CGFloat.self) { $0.size.width } action: { model.fitDetails($0) }
         .onAppear { model.lookForStatements() }
         .onReceive(NotificationCenter.default.publisher(for: NSApplication.didBecomeActiveNotification)) { _ in model.lookForStatements() }
         #endif
@@ -238,7 +254,7 @@ struct MainView: View {
                 .navigationBarTitleDisplayMode(.inline)
                 .toolbar {
                     ToolbarItem(placement: .topBarLeading) {
-                        Button("Zurück", systemImage: "chevron.left") { model.goBack() }.disabled(model.trail.isEmpty)
+                        Button(loc("Zurück"), systemImage: "chevron.left") { model.goBack() }.disabled(model.trail.isEmpty)
                     }
                 }
                 #endif
@@ -285,47 +301,45 @@ struct MainView: View {
     /// The logo stands below the list, not on it: it needs no ground of its own, and no row shines through.
     private var sidebar: some View {
         VStack(spacing: 0) {
-            places
-            Divider()
-            LogoFooter().padding(.horizontal, Space.lg).padding(.top, Space.sm).padding(.bottom, Space.md)
+            switch SidebarMosaic.shared.style {
+            case .mosaic:
+                SidebarMosaicView(accounts: accounts, isLow: isLow).padding(.bottom, Space.sm)
+                // All accounts in one field, whatever banks they are at.
+                VStack(spacing: 0) {
+                    accountsBar.padding(.top, Space.sm)
+                    places
+                }
+                .clipShape(.rect(cornerRadius: 16, style: .continuous))
+                .modifier(GlassTile())
+                .padding(.horizontal, Space.md).padding(.bottom, Space.sm)
+                LogoFooter().padding(.horizontal, Space.md).padding(.vertical, Space.sm).modifier(GlassTile())
+                    .padding(.horizontal, Space.md).padding(.bottom, Space.md)
+            case .tiles:
+                SidebarTileGrid()
+                accountsBar
+                places
+            case .list: places
+            }
+            if SidebarMosaic.shared.style != .mosaic {
+                Divider()
+                LogoFooter().padding(.horizontal, Space.lg).padding(.top, Space.sm).padding(.bottom, Space.md)
+            }
         }
+        .onGeometryChange(for: Bool.self) { $0.size.height < 800 } action: { isLow = $0 }
         #if os(iOS)
         .navigationTitle("FinanzVault")
         .navigationBarTitleDisplayMode(.inline)
         .toolbar {
-            ToolbarItem { Menu("Mehr", systemImage: "ellipsis") { PhoneActions() } }
+            ToolbarItem { Menu(loc("Mehr"), systemImage: "ellipsis") { PhoneActions() } }
         }
         #endif
-        .navigationSplitViewColumnWidth(min: Space.text(200), ideal: Space.text(240))
+        .navigationSplitViewColumnWidth(min: Space.text(216), ideal: Space.text(256))
     }
 
     private var places: some View {
         let ledger = model.ledger, spent = ledger.spentThisMonth
         return list {
-            Section { ForEach(SidebarItem.main) { pageRow($0) } }
-            Section(isExpanded: $showsAccounts) {
-                let groups = AccountGroups(accounts.map { ($0.uid, $0.group) })
-                accountRows(groups.loose, groups, ledger)
-                ForEach(groups.groups) { group in
-                    DisclosureGroup(isExpanded: isOpen(group: group.name)) {
-                        accountRows(group.accounts, groups, ledger)
-                    } label: { groupRow(group, groups, ledger) }
-                }
-            } header: {
-                HStack(spacing: Space.xs) {
-                    Text("Konten").font(.app(.caption).weight(.semibold))
-                    Menu("Konto oder Gruppe hinzufügen", systemImage: "plus") {
-                        Button("Neues Konto …", systemImage: "building.columns") { model.sheet = .account(nil) }
-                        Button("Neue Gruppe …", systemImage: "folder") { model.sheet = .accountGroup(nil, with: nil) }.disabled(accounts.isEmpty)
-                    }
-                    .labelStyle(.iconOnly).menuStyle(.button).buttonStyle(.borderless).menuIndicator(.hidden).fixedSize()
-                    .help("Konto oder Gruppe hinzufügen")
-                }
-            }
-            pages("Zahlungen", SidebarItem.payments, $showsPayments)
-            pages("Dokumente", SidebarItem.documents, $showsDocuments)
-            pages("Planen", SidebarItem.planning, $showsPlanning)
-            pages("Verwalten", SidebarItem.managing, $showsManaging)
+            if SidebarMosaic.shared.style == .list { listPages(ledger) } else { accountSections(ledger) }
             Section(isExpanded: $showsCategories) {
                 let loose = ledger.looseCount
                 HStack {
@@ -371,7 +385,97 @@ struct MainView: View {
             }
         }
         .labelStyle(SidebarLabel())
+        .scrollContentBackground(.hidden)
     }
+
+    /// All pages one below the other, and the accounts between them.
+    @ViewBuilder private func listPages(_ ledger: Ledger) -> some View {
+            Section { ForEach(SidebarItem.main) { pageRow($0) } }
+            Section(isExpanded: $showsAccounts) {
+                let groups = AccountGroups(accounts.map { ($0.uid, $0.group) })
+                accountRows(groups.loose, groups, ledger)
+                ForEach(groups.groups) { group in
+                    DisclosureGroup(isExpanded: isOpen(group: group.name)) {
+                        accountRows(group.accounts, groups, ledger)
+                    } label: { groupRow(group, groups, ledger) }
+                }
+            } header: {
+                HStack(spacing: Space.xs) {
+                    Text("Konten").font(.app(.caption).weight(.semibold))
+                    addMenu
+                }
+            }
+            pages(loc("Zahlungen"), SidebarItem.payments, $showsPayments)
+            pages(loc("Dokumente"), SidebarItem.documents, $showsDocuments)
+            pages(loc("Planen"), SidebarItem.planning, $showsPlanning)
+            pages(loc("Verwalten"), SidebarItem.managing, $showsManaging)
+    }
+
+    private var addMenu: some View {
+        Menu("Konto oder Gruppe hinzufügen", systemImage: "plus") {
+            Button("Konto hinzufügen …", systemImage: "building.columns") { model.sheet = .addAccount }
+            Button("Neue Gruppe …", systemImage: "folder") { model.sheet = .accountGroup(nil, with: nil) }.disabled(accounts.isEmpty)
+        }
+        .labelStyle(.iconOnly).menuStyle(.button).buttonStyle(.borderless).menuIndicator(.hidden).fixedSize()
+        .help("Konto oder Gruppe hinzufügen")
+    }
+
+    /// Between the tiles and the accounts: what all of them hold together.
+    private var accountsBar: some View {
+        let ledger = model.ledger
+        return HStack(spacing: Space.xs) {
+            Text("Konten").font(.app(.callout).weight(.semibold))
+            addMenu
+            Spacer(minLength: Space.sm)
+            // The mosaic already has the sum on its largest tile.
+            Text(SidebarMosaic.shared.style == .mosaic ? "\(accounts.count)" : Money.format(accounts.filter { !$0.isPoints }.reduce(0) { $0 + ledger.balance(of: $1) }))
+                .font(.app(.callout).weight(.semibold)).monospacedDigit().foregroundStyle(.secondary)
+        }
+        // The list below sets its headers two points further left.
+        .padding(.horizontal, SidebarMosaic.shared.style == .mosaic ? Space.lg - 2 : Space.lg).padding(.top, Space.xs).padding(.bottom, Space.sm)
+    }
+
+    /// Groups the person made come first, then banks with several accounts, then the others.
+    @ViewBuilder private func accountSections(_ ledger: Ledger) -> some View {
+        let groups = AccountGroups(accounts.map { ($0.uid, $0.group) }), loose = Set(groups.loose)
+        let parts = AccountGroups.byBank(accounts.filter { loose.contains($0.uid) }.map { ($0.uid, $0.sidebarBank) })
+        ForEach(groups.groups) { group in
+            Section(isExpanded: isOpen(group: group.name)) { accountRows(group.accounts, groups, ledger) } header: {
+                sectionTitle(group.name, group.accounts, ledger, isOpen: isOpen(group: group.name).wrappedValue).modifier(AccountDrop(spot: .end(group.name), drag: accountDrag, byBank: true)).contextMenu { groupMenu(group, groups) }
+            }
+        }
+        ForEach(parts.banks) { bank in
+            Section(isExpanded: isOpen(group: "bank:\(bank.name)")) { accountRows(bank.accounts, groups, ledger) } header: { sectionTitle(bank.name, bank.accounts, ledger, isOpen: isOpen(group: "bank:\(bank.name)").wrappedValue).modifier(AccountDrop(spot: .end(bank.name), drag: accountDrag, byBank: true)).contextMenu { partMenu(bank.name) } }
+        }
+        if !parts.rest.isEmpty {
+            if groups.groups.isEmpty, parts.banks.isEmpty { Section { accountRows(parts.rest, groups, ledger) } } else {
+                Section(isExpanded: isOpen(group: "bank:")) { accountRows(parts.rest, groups, ledger) } header: { sectionTitle(loc("Weitere"), parts.rest, ledger, isOpen: isOpen(group: "bank:").wrappedValue).modifier(AccountDrop(spot: .end(loc("Weitere")), drag: accountDrag, byBank: true)).contextMenu { partMenu(loc("Weitere")) } }
+            }
+        }
+    }
+
+    /// A part that is there because of the bank moves like a group, and becomes one.
+    @ViewBuilder private func partMenu(_ name: String) -> some View {
+        Button("Nach oben", systemImage: "arrow.up") { model.movePart(name, by: -1) }
+        Button("Nach unten", systemImage: "arrow.down") { model.movePart(name, by: 1) }
+    }
+
+    private func sectionTitle(_ name: String, _ ids: [UUID], _ ledger: Ledger, isOpen: Bool) -> some View {
+        let sum = accounts.filter { ids.contains($0.uid) && !$0.isPoints }.reduce(0) { $0 + ledger.balance(of: $1) }
+        return HStack(spacing: Space.xs) {
+            Text(name).font(.app(.caption).weight(.semibold)).lineLimit(1)
+            // A closed part turns for the accounts in it.
+            if !isOpen, !model.fetching.isDisjoint(with: ids) { FetchingMark(accounts: ids) { Color.clear.frame(width: 16, height: 16) } }
+            Spacer(minLength: Space.sm)
+            Text(Money.format(sum)).font(.app(.caption)).monospacedDigit()
+        }
+        // The system draws headers too pale for a colored ground.
+        .foregroundStyle(.primary.opacity(0.75))
+        // In line with the amounts below, and room for the arrow of the system.
+        .padding(.trailing, Space.lg)
+        .accessibilityElement(children: .combine)
+    }
+
 
     private func pages(_ title: String, _ list: [SidebarItem], _ isExpanded: Binding<Bool>) -> some View {
         Section(isExpanded: isExpanded) { ForEach(list) { pageRow($0) } } header: { Text(title).font(.app(.caption).weight(.semibold)) }
@@ -395,7 +499,9 @@ struct MainView: View {
                 if account.isPoints { AccountValue(account: account, cents: 0).font(.app(.callout)) } else { Text(Money.format(balance)).font(.app(.callout)).monospacedDigit()
                     .foregroundStyle(balance == 0 || model.place == .account(account.uid) ? AnyShapeStyle(.secondary) : AnyShapeStyle(balance < 0 ? Tone.minus : Tone.income)) }
             }
+            .modifier(AccountDrop(spot: .after(account.uid), drag: accountDrag, byBank: SidebarMosaic.shared.style != .list))
             .tag(Place.account(account.uid))
+            .itemProvider { accountDrag.provider(account.uid) }
             .contextMenu {
                 Button("Bearbeiten …", systemImage: "pencil") { model.sheet = .account(account.uid) }
                 if !account.isPoints { Button("Umsätze importieren …", systemImage: "square.and.arrow.down") { model.importFile(into: account.uid) } }
@@ -407,13 +513,12 @@ struct MainView: View {
                     Button("Neue Gruppe …") { model.sheet = .accountGroup(nil, with: account.uid) }
                     if !account.group.isEmpty { Button("Aus der Gruppe nehmen") { model.setGroup("", of: account.uid) } }
                 }
-                Button("Nach oben", systemImage: "arrow.up") { model.moveAccount(account.uid, by: -1) }.disabled(account.uid == ids.first)
-                Button("Nach unten", systemImage: "arrow.down") { model.moveAccount(account.uid, by: 1) }.disabled(account.uid == ids.last)
+                Button("Nach oben", systemImage: "arrow.up") { if let i = ids.firstIndex(of: account.uid) { model.moveAccounts(in: ids, from: [i], to: i - 1) } }.disabled(account.uid == ids.first)
+                Button("Nach unten", systemImage: "arrow.down") { if let i = ids.firstIndex(of: account.uid) { model.moveAccounts(in: ids, from: [i], to: i + 2) } }.disabled(account.uid == ids.last)
                 Divider()
                 Button("Löschen …", systemImage: "trash", role: .destructive) { doomed = account }
             }
         }
-        .onMove { model.moveAccounts(in: ids, from: $0, to: $1) }
     }
 
     /// The name and the sum. A click opens or closes the group.
@@ -429,16 +534,21 @@ struct MainView: View {
                 .foregroundStyle(sum == 0 ? AnyShapeStyle(.secondary) : AnyShapeStyle(sum < 0 ? Tone.minus : Tone.income))
         }
         .contentShape(.rect)
+        .modifier(AccountDrop(spot: .end(group.name), drag: accountDrag, byBank: false))
         .onTapGesture { isOpen(group: group.name).wrappedValue.toggle() }
         .contextMenu {
+            groupMenu(group, groups)
+        }
+        .accessibilityAddTraits(.isButton)
+    }
+
+    @ViewBuilder private func groupMenu(_ group: AccountGroups.Group, _ groups: AccountGroups) -> some View {
             Button("Bearbeiten …", systemImage: "pencil") { model.sheet = .accountGroup(group.name, with: nil) }
             Button("Nach oben", systemImage: "arrow.up") { model.moveGroup(group.name, by: -1) }.disabled(group.name == groups.groups.first?.name)
             Button("Nach unten", systemImage: "arrow.down") { model.moveGroup(group.name, by: 1) }.disabled(group.name == groups.groups.last?.name)
             Divider()
             // Nothing is lost: the accounts stand alone again.
             Button("Gruppe auflösen", systemImage: "folder.badge.minus") { model.saveAccountGroup(group.name, name: "", members: []) }
-        }
-        .accessibilityAddTraits(.isButton)
     }
 
     private func isOpen(group: String) -> Binding<Bool> {
@@ -480,7 +590,7 @@ struct MainView: View {
             })
             .tag(Place.category(id))
             .itemProvider { drag.provider(together(id)) }
-            .help("\(ledger.tree.path(of: id)): Klicken zeigt die Umsätze, Umsätze hierher ziehen weist sie zu. Zum Verschieben ziehen, mehrere mit ⌘ oder ⇧ markieren. \(category.isTotalBudget ? "" : "Der Betrag gilt für diesen Monat.")")
+            .help("\(ledger.tree.path(of: id)): Klicken zeigt die Umsätze, Umsätze hierher ziehen weist sie zu. Zum Verschieben ziehen, mehrere mit ⌘ oder ⇧ markieren. \(category.isTotalBudget ? "" : loc("Der Betrag gilt für diesen Monat."))")
             .contextMenu {
                 Button("Bearbeiten …", systemImage: "pencil") { model.sheet = .category(id) }
                 if category.parentID == nil {
@@ -549,6 +659,51 @@ private struct MoveButtons: View {
         guard let first = moved.first, moved.allSatisfy({ $0.isTransfer == first.isTransfer && ledger.tree.children(of: $0.uid).isEmpty }) else { return [] }
         return ledger.tree.roots.filter { top in
             !ids.contains(top) && ledger.categories[top]?.isTransfer == first.isTransfer && !moved.allSatisfy { $0.parentID == top }
+        }
+    }
+}
+
+/// A row or a heading in the sidebar that takes a dragged account: above or below the row, or at the end of the part.
+private struct AccountDrop: ViewModifier {
+    @Environment(AppModel.self) private var model
+    /// `.after` for a row: its upper half means before it.
+    let spot: AccountGroups.Spot
+    let drag: AccountDrag
+    let byBank: Bool
+    @State private var height: CGFloat = 1
+
+    func body(content: Content) -> some View {
+        content
+            // Reaches into the gap between two rows, so the line does not flicker.
+            .padding(.vertical, Space.xs)
+            .contentShape(.rect)
+            .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { height = max(1, $0) }
+            .background { if case .end = spot, drag.target == spot { RoundedRectangle(cornerRadius: 8, style: .continuous).fill(Palette.accent.opacity(0.3)).padding(.horizontal, -Space.sm) } }
+            .overlay(alignment: .top) { if let before, drag.target == before { line } }
+            .overlay(alignment: .bottom) { if case .after = spot, drag.target == spot { line } }
+            .onDrop(of: [AccountDrag.type], delegate: Drop(row: self, model: model))
+            .padding(.vertical, -Space.xs)
+    }
+
+    private var line: some View { Capsule().fill(Palette.accent).frame(height: 2) }
+    private var before: AccountGroups.Spot? { if case .after(let id) = spot { .before(id) } else { nil } }
+
+    private struct Drop: DropDelegate {
+        let row: AccountDrop, model: AppModel
+        private func spot(_ info: DropInfo) -> AccountGroups.Spot { info.location.y < row.height / 2 ? row.before ?? row.spot : row.spot }
+        func validateDrop(info: DropInfo) -> Bool { info.hasItemsConforming(to: [AccountDrag.type]) }
+        func dropEntered(info: DropInfo) { _ = dropUpdated(info: info) }
+        func dropUpdated(info: DropInfo) -> DropProposal? {
+            let new = spot(info)
+            if row.drag.target != new { row.drag.target = new }
+            return DropProposal(operation: .move)
+        }
+        func dropExited(info: DropInfo) { if row.drag.target == row.spot || row.drag.target == row.before { row.drag.target = nil } }
+        func performDrop(info: DropInfo) -> Bool {
+            row.drag.target = nil
+            guard let id = row.drag.id else { return false }
+            row.drag.id = nil
+            return model.dropAccount(id, at: spot(info), byBank: row.byBank)
         }
     }
 }

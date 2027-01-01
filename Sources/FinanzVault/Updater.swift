@@ -1,7 +1,7 @@
+import FinanzVaultKit
 #if os(macOS)
 import AppKit
 import CryptoKit
-import FinanzVaultKit
 import Security
 import SwiftUI
 
@@ -109,17 +109,17 @@ final class Updater {
     /// Why the app cannot exchange itself here. Nil when it can.
     static var obstacle: String? {
         let app = Bundle.main.bundleURL, files = FileManager.default
-        if Variant.isDevelopment, !Store.isOverridden { return "Das ist die Entwicklungsversion, sie tauscht sich nicht selbst aus. Die veröffentlichte Version liegt auf GitHub." }
-        if AppSignature.own == nil { return "Diese App hast du selbst gebaut. Hol dir die neue Version aus dem Quellcode oder lade sie auf GitHub." }
-        if app.path.contains("/AppTranslocation/") || app.path.hasPrefix("/Volumes/") { return "Zieh FinanzVault zuerst in den Ordner „Programme“ und öffne es dort." }
-        if !files.isWritableFile(atPath: app.deletingLastPathComponent().path) || !files.isWritableFile(atPath: app.path) { return "FinanzVault darf in diesem Ordner nichts ändern. Lade die neue Version auf GitHub und ersetze die App selbst." }
+        if Variant.isDevelopment, !Store.isOverridden { return loc("Das ist die Entwicklungsversion, sie tauscht sich nicht selbst aus. Die veröffentlichte Version liegt auf GitHub.") }
+        if AppSignature.own == nil { return loc("Diese App hast du selbst gebaut. Hol dir die neue Version aus dem Quellcode oder lade sie auf GitHub.") }
+        if app.path.contains("/AppTranslocation/") || app.path.hasPrefix("/Volumes/") { return loc("Zieh FinanzVault zuerst in den Ordner „Programme“ und öffne es dort.") }
+        if !files.isWritableFile(atPath: app.deletingLastPathComponent().path) || !files.isWritableFile(atPath: app.path) { return loc("FinanzVault darf in diesem Ordner nichts ändern. Lade die neue Version auf GitHub und ersetze die App selbst.") }
         return nil
     }
 
     func install(_ release: AppRelease) {
         guard task == nil, Self.obstacle == nil else { return }
         if let model = AppModel.current, model.sheet != nil || model.isBanking {
-            step = .failed("Schließe zuerst das offene Fenster in FinanzVault und suche dann noch einmal nach Updates.")
+            step = .failed(loc("Schließe zuerst das offene Fenster in FinanzVault und suche dann noch einmal nach Updates."))
             return
         }
         step = .loading(release, 0)
@@ -143,7 +143,7 @@ final class Updater {
     }
 
     /// A helper waits until this app is gone, then opens the new one.
-    private static func openAgain(_ app: URL) throws {
+    static func openAgain(_ app: URL) throws {
         let helper = Process()
         helper.executableURL = URL(fileURLWithPath: "/bin/sh")
         // The path is a value of its own, never a part of the script.
@@ -156,12 +156,12 @@ nonisolated enum UpdateProblem: LocalizedError {
     case answer, incomplete, image, foreign, version, place
     var errorDescription: String? {
         switch self {
-        case .answer: "GitHub antwortet gerade nicht. Versuche es später noch einmal."
-        case .incomplete: "Die geladene Datei ist unvollständig oder verändert. Es wurde nichts installiert."
-        case .image: "Die geladene Datei lässt sich nicht öffnen. Es wurde nichts installiert."
-        case .foreign: "Die geladene App trägt nicht die erwartete Signatur oder ist nicht von Apple bestätigt. Es wurde nichts installiert."
-        case .version: "Die geladene App hat nicht die angekündigte Version. Es wurde nichts installiert."
-        case .place: "Die App ließ sich nicht austauschen. Die bisherige Version ist weiter da."
+        case .answer: loc("GitHub antwortet gerade nicht. Versuche es später noch einmal.")
+        case .incomplete: loc("Die geladene Datei ist unvollständig oder verändert. Es wurde nichts installiert.")
+        case .image: loc("Die geladene Datei lässt sich nicht öffnen. Es wurde nichts installiert.")
+        case .foreign: loc("Die geladene App trägt nicht die erwartete Signatur oder ist nicht von Apple bestätigt. Es wurde nichts installiert.")
+        case .version: loc("Die geladene App hat nicht die angekündigte Version. Es wurde nichts installiert.")
+        case .place: loc("Die App ließ sich nicht austauschen. Die bisherige Version ist weiter da.")
         }
     }
 }
@@ -294,30 +294,30 @@ struct UpdateView: View {
     @ViewBuilder private var content: some View {
         switch updater.step {
         case .asking:
-            title("Nach neuen Versionen suchen?")
-            note("FinanzVault kann einmal am Tag auf GitHub nachsehen, ob es eine neue Version gibt. Dabei sieht GitHub deine IP-Adresse, aber keine Daten aus FinanzVault. Installiert wird nur, wenn du zustimmst.")
+            title(loc("Nach neuen Versionen suchen?"))
+            note(loc("FinanzVault kann einmal am Tag auf GitHub nachsehen, ob es eine neue Version gibt. Dabei sieht GitHub deine IP-Adresse, aber keine Daten aus FinanzVault. Installiert wird nur, wenn du zustimmst."))
             buttons {
                 Button("Nein") { updater.looksByItself = false; UpdateWindow.close() }
                 Button("Ja, täglich suchen") { updater.looksByItself = true; updater.look() }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
             }
         case .checking:
-            title("Suche nach Updates …")
+            title(loc("Suche nach Updates …"))
             ProgressView().controlSize(.small)
         case .current:
-            title("FinanzVault ist aktuell")
-            note("Du hast Version \(AppFacts.version), eine neuere gibt es nicht.")
+            title(loc("FinanzVault ist aktuell"))
+            note(loc("Du hast Version \(AppFacts.version), eine neuere gibt es nicht."))
             buttons { Button("OK") { UpdateWindow.close() }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction) }
         case .found(let release): found(release)
         case .loading(let release, let part):
-            title("Version \(release.version) wird geladen …")
+            title(loc("Version \(release.version) wird geladen …"))
             ProgressView(value: part)
             buttons { Button("Abbrechen", role: .cancel) { UpdateWindow.close() }.keyboardShortcut(.cancelAction) }
         case .installing(let release):
-            title("Version \(release.version) wird geprüft und installiert …")
-            note("FinanzVault startet danach neu.")
+            title(loc("Version \(release.version) wird geprüft und installiert …"))
+            note(loc("FinanzVault startet danach neu."))
             ProgressView().controlSize(.small)
         case .failed(let text):
-            title("Das Update hat nicht geklappt")
+            title(loc("Das Update hat nicht geklappt"))
             note(text)
             buttons {
                 Link("Auf GitHub ansehen", destination: AppRelease.page)
@@ -328,8 +328,8 @@ struct UpdateView: View {
     }
 
     @ViewBuilder private func found(_ release: AppRelease) -> some View {
-        title("Version \(release.version) ist da")
-        note("Du hast \(AppFacts.version). Die Datei hat \(release.size.formatted(.byteCount(style: .file).locale(german))).")
+        title(loc("Version \(release.version) ist da"))
+        note(loc("Du hast \(AppFacts.version). Die Datei hat \(release.size.formatted(.byteCount(style: .file).locale(german)))."))
         if !release.news.isEmpty {
             VStack(alignment: .leading, spacing: Space.xs) {
                 ForEach(Array(release.news.enumerated()), id: \.offset) { _, line in
@@ -344,7 +344,7 @@ struct UpdateView: View {
                 Link("Auf GitHub laden", destination: AppRelease.page).buttonStyle(.borderedProminent)
             }
         } else {
-            note("FinanzVault prüft die Signatur, tauscht die App aus und startet neu. Deine Daten bleiben, wie sie sind.")
+            note(loc("FinanzVault prüft die Signatur, tauscht die App aus und startet neu. Deine Daten bleiben, wie sie sind."))
             buttons {
                 Button("Überspringen") { updater.skip(release) }.help("Diese Version nicht mehr von selbst anbieten")
                 Button("Später") { UpdateWindow.close() }.keyboardShortcut(.cancelAction)

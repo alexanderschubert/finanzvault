@@ -32,7 +32,7 @@ struct ContractsPage: View {
                             let list = running.filter { $0.sort == kind || kind.raw == ContractKind.other.rawValue && $0.sort.own == nil && ContractKind(rawValue: $0.kind) == nil }.sorted { ($0.perMonth, $1.name) > ($1.perMonth, $0.name) }
                             if !list.isEmpty { group(kind.title, list, sum: list.reduce(0) { $0 + $1.perMonth }) }
                         }
-                        if !over.isEmpty { group("Beendet", over, sum: nil) }
+                        if !over.isEmpty { group(loc("Beendet"), over, sum: nil) }
                         if !ignored.isEmpty { hidden(ignored) }
                     }
                     .padding(Space.margin)
@@ -41,7 +41,7 @@ struct ContractsPage: View {
             }
         }
         .navigationTitle("Verträge")
-        .navigationSubtitle(running.isEmpty ? "Verträge und Abos aus deinen Umsätzen" : "\(running.count == 1 ? "1 Vertrag" : "\(running.count) Verträge"), \(Money.format(running.reduce(0) { $0 + $1.perMonth })) im Monat")
+        .navigationSubtitle(running.isEmpty ? "Verträge und Abos aus deinen Umsätzen" : "\(running.count == 1 ? loc("1 Vertrag") : loc("\(running.count) Verträge")), \(Money.format(running.reduce(0) { $0 + $1.perMonth })) im Monat")
         .toolbar {
             ToolbarItem {
                 Button("Neuer Vertrag", systemImage: "plus") { model.sheet = .contract(nil, from: nil) }.help("Vertrag oder Abo eintragen")
@@ -55,15 +55,15 @@ struct ContractsPage: View {
     private func sums(_ list: [Contract]) -> some View {
         let next = list.compactMap { c in c.term.nextChance().flatMap { chance in c.term.currentEnd() == nil ? nil : (contract: c, by: chance.by) } }.min { $0.by < $1.by }
         return Flex {
-            StatCard(title: "Im Monat", cents: list.reduce(0) { $0 + $1.perMonth }, symbol: "calendar", color: Tone.expenseBar, area: "contracts", flow: .out)
-            StatCard(title: "Im Jahr", cents: list.reduce(0) { $0 + $1.perYear }, symbol: "calendar.badge.clock", color: Tone.debt, area: "contracts", flow: .out)
+            StatCard(title: loc("Im Monat"), cents: list.reduce(0) { $0 + $1.perMonth }, symbol: "calendar", color: Tone.expenseBar, area: "contracts", flow: .out)
+            StatCard(title: loc("Im Jahr"), cents: list.reduce(0) { $0 + $1.perYear }, symbol: "calendar.badge.clock", color: Tone.debt, area: "contracts", flow: .out)
             Card(title: "", name: "notice", area: "contracts", tint: Tone.left) {
                 HStack(alignment: .top, spacing: Space.md) {
                     IconTile(symbol: "bell", color: Tone.left)
                     VStack(alignment: .leading, spacing: 0) {
                         Text("Nächste Kündigungsfrist").foregroundStyle(.secondary).lineLimit(1)
-                        Text(next.map { Day.text($0.by) } ?? "Keine").font(.display(20)).monospacedDigit().minimumScaleFactor(0.7).lineLimit(1)
-                        Text(next?.contract.name ?? "Trage Laufzeiten ein").font(.app(.callout)).foregroundStyle(.secondary).lineLimit(1)
+                        Text(next.map { Day.text($0.by) } ?? loc("Keine")).font(.display(20)).monospacedDigit().minimumScaleFactor(0.7).lineLimit(1)
+                        Text(next?.contract.name ?? loc("Trage Laufzeiten ein")).font(.app(.callout)).foregroundStyle(.secondary).lineLimit(1)
                     }
                 }
             }
@@ -86,7 +86,7 @@ struct ContractsPage: View {
                 Divider()
                 Flex(spacing: Space.md, lines: Space.sm) {
                     HStack(spacing: Space.md) {
-                        IconTile(symbol: found.kind.symbol, color: found.kind.color)
+                        ContractLogo(provider: "", name: found.name, symbol: found.kind.symbol, color: found.kind.color)
                         VStack(alignment: .leading, spacing: 0) {
                             Text(found.name).fontWeight(.medium).lineLimit(1)
                             Text("\(Contract.rhythmName(found.months)), \(found.payments.count) Zahlungen seit \(Day.text(found.first))").font(.app(.callout)).foregroundStyle(.secondary).lineLimit(narrow ? 2 : 1)
@@ -147,7 +147,7 @@ struct ContractsPage: View {
 
     private func row(_ item: Contract) -> some View {
         HStack(spacing: Space.md) {
-            if let provider = Provider.find(in: item.provider, item.name) { BankTile(provider: provider, size: 32) } else { IconTile(symbol: item.sort.symbol, color: item.sort.color) }
+            ContractLogo(provider: item.provider, name: item.name, symbol: item.sort.symbol, color: item.sort.color)
             VStack(alignment: .leading, spacing: 0) {
                 Text(item.name).fontWeight(.medium).lineLimit(1)
                 Text(item.termText()).font(.app(.callout)).foregroundStyle(item.isUrgent() ? AnyShapeStyle(Tone.warning) : AnyShapeStyle(.secondary)).lineLimit(narrow ? 3 : 1)
@@ -155,7 +155,7 @@ struct ContractsPage: View {
             Spacer(minLength: Space.sm)
             VStack(alignment: .trailing, spacing: 0) {
                 Text(Money.format(item.cents)).fontWeight(.medium).monospacedDigit()
-                Text(Contract.rhythmName(item.months) + (item.months == 1 || narrow ? "" : ", \(Money.format(item.perMonth)) im Monat")).font(.app(.callout)).foregroundStyle(.secondary)
+                Text(Contract.rhythmName(item.months) + (item.months == 1 || narrow ? "" : loc(", \(Money.format(item.perMonth)) im Monat"))).font(.app(.callout)).foregroundStyle(.secondary)
             }
             .lineLimit(1)
         }
@@ -210,19 +210,19 @@ struct ContractSheet: View {
 
     var body: some View {
         let cents = Money.parse(amount) ?? 0
-        FormSheet(title: id == nil ? "Neuer Vertrag" : name.isEmpty ? "Vertrag" : name, confirm: id == nil ? "Anlegen" : "Sichern",
+        FormSheet(title: id == nil ? loc("Neuer Vertrag") : name.isEmpty ? loc("Vertrag") : name, confirm: id == nil ? loc("Anlegen") : loc("Sichern"),
                   valid: !name.trimmingCharacters(in: .whitespaces).isEmpty && cents > 0, action: save, width: 560) {
             if let contract = all.first(where: { $0.uid == id }) { overview(contract) }
             Section("Vertrag") {
                 Field("Name", text: $name, prompt: Text("z. B. Handyvertrag"))
-                Field("Anbieter", text: $provider, prompt: Text("Optional"))
+                Field(loc("Anbieter"), text: $provider, prompt: Text("Optional"))
                 Picker("Art", selection: .init(get: { ownKind == nil ? kind : Self.newKind }, set: { if $0 == Self.newKind { ownKind = "" } else { (kind, ownKind) = ($0, nil) } })) {
                     ForEach(ContractSort.inOrder(all.map(\.sort) + [kind]), id: \.self) { Text($0.title).tag($0) }
                     Divider()
                     Text("Eigene Art …").tag(Self.newKind)
                 }
-                if ownKind != nil { Field("Name der Art", text: .init(get: { ownKind ?? "" }, set: { ownKind = $0 }), prompt: Text("z. B. Leasing")) }
-                Field("Betrag in €", text: $amount, prompt: Text("0,00"))
+                if ownKind != nil { Field(loc("Name der Art"), text: .init(get: { ownKind ?? "" }, set: { ownKind = $0 }), prompt: Text("z. B. Leasing")) }
+                Field(loc("Betrag in €"), text: $amount, prompt: Text("0,00"))
                 Picker("Zahlweise", selection: $months) { ForEach(Contract.rhythms.contains(months) ? Contract.rhythms : (Contract.rhythms + [months]).sorted(), id: \.self) { Text(Contract.rhythmName($0)).tag($0) } }
                 Picker("Abbuchung von", selection: $account) {
                     Text("Nicht festgelegt").tag(UUID?.none)
@@ -231,7 +231,7 @@ struct ContractSheet: View {
                 }
             }
             Section {
-                day("Beginn", $started)
+                day(loc("Beginn"), $started)
                 Picker("Laufzeit", selection: length) {
                     Text("Noch nicht eingetragen").tag(Length.unknown)
                     Text("Keine, läuft bis zur Kündigung").tag(Length.until)
@@ -243,23 +243,23 @@ struct ContractSheet: View {
                         Text("Läuft unbefristet weiter").tag("open")
                         Text("Endet von selbst").tag("ends")
                         Divider()
-                        ForEach([1, 3, 6, 12, 24], id: \.self) { Text("Verlängert sich um \($0 == 1 ? "1 Monat" : "\($0) Monate")").tag("\($0)") }
+                        ForEach([1, 3, 6, 12, 24], id: \.self) { Text("Verlängert sich um \($0 == 1 ? loc("1 Monat") : loc("\($0) Monate"))").tag("\($0)") }
                     }
                 }
                 if length.wrappedValue == .until || length.wrappedValue == .fixed && after != "ends" {
                     HStack {
-                        Stepper(value: $notice, in: 0...60) { LabeledContent("Kündigungsfrist", value: notice == 0 ? "Keine" : "\(notice)") }
+                        Stepper(value: $notice, in: 0...60) { LabeledContent("Kündigungsfrist", value: notice == 0 ? loc("Keine") : "\(notice)") }
                         if notice > 0 {
                             Picker("Einheit", selection: $unit) { Text("Tage").tag(ContractTerm.Unit.day); Text("Wochen").tag(ContractTerm.Unit.week); Text("Monate").tag(ContractTerm.Unit.month) }.labelsHidden().fixedSize()
                         }
                     }
                 }
-                day("Gekündigt zum", $cancelled)
+                day(loc("Gekündigt zum"), $cancelled)
             } header: { Text("Laufzeit") } footer: { Text(draft.termText().prefix(1).uppercased() + draft.termText().dropFirst() + ".").foregroundStyle(draft.isUrgent() ? AnyShapeStyle(Tone.warning) : AnyShapeStyle(.secondary)) }
             Section("Angaben") {
-                Field("Vertragsnummer", text: $reference, prompt: Text("Optional"))
-                Field("Kundennummer", text: $customer, prompt: Text("Optional"))
-                Field("Kontakt oder Webseite", text: $contact, prompt: Text("Optional"))
+                Field(loc("Vertragsnummer"), text: $reference, prompt: Text("Optional"))
+                Field(loc("Kundennummer"), text: $customer, prompt: Text("Optional"))
+                Field(loc("Kontakt oder Webseite"), text: $contact, prompt: Text("Optional"))
                 if let link = ContactLink.url(contact) { Link("Öffnen", destination: link) }
                 TextField("Notiz", text: $note, prompt: Text("Notiz"), axis: .vertical).lineLimit(2...6)
             }
@@ -271,11 +271,11 @@ struct ContractSheet: View {
     @ViewBuilder private func overview(_ contract: Contract) -> some View {
         let paid = model.payments(of: contract, among: all)
         Section {
-            LabeledContent("Kosten", value: "\(Money.format(contract.perMonth)) im Monat, \(Money.format(contract.perYear)) im Jahr")
+            LabeledContent("Kosten", value: loc("\(Money.format(contract.perMonth)) im Monat, \(Money.format(contract.perYear)) im Jahr"))
             if let last = paid.list.last {
-                LabeledContent("Bisher gezahlt", value: "\(Money.format(paid.total)) in \(paid.list.count == 1 ? "1 Zahlung" : "\(paid.list.count) Zahlungen")")
-                LabeledContent("Letzte Zahlung", value: "\(Money.format(last.cents)) am \(Day.text(last.date))")
-                if let next = paid.next { LabeledContent("Nächste Zahlung", value: "um den \(Day.text(next))") }
+                LabeledContent("Bisher gezahlt", value: loc("\(Money.format(paid.total)) in \(paid.list.count == 1 ? loc("1 Zahlung") : loc("\(paid.list.count) Zahlungen"))"))
+                LabeledContent("Letzte Zahlung", value: loc("\(Money.format(last.cents)) am \(Day.text(last.date))"))
+                if let next = paid.next { LabeledContent("Nächste Zahlung", value: loc("um den \(Day.text(next))")) }
                 ForEach(Array(paid.changes.suffix(3).enumerated()), id: \.offset) { _, change in
                     LabeledContent("Neuer Betrag am \(Day.text(change.date))") {
                         Text("\(Money.format(change.from)) → \(Money.format(change.to))").foregroundStyle(change.to > change.from ? Tone.minus : Tone.income).monospacedDigit()

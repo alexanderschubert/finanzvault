@@ -159,3 +159,21 @@ extension SeedData {
         model.save()
     }
 }
+
+extension SeedData {
+    /// Contracts with and without a logo, only for pictures while working on the app.
+    static func companies(_ model: AppModel) {
+        for (name, provider, kind, cents) in [("Handyvertrag", "Telekom Deutschland GmbH", "phone", 3_995), ("Netflix", "", "subscription", 1_399), ("Musik", "Spotify AB", "subscription", 1_099), ("Internet", "1&1 Telecom", "phone", 3_499), ("Strom", "Stadtwerke Muster", "energy", 8_900), ("Girokonto", "Commerzbank", "other", 490)] {
+            let new = Contract(name: name, cents: cents, months: 1)
+            (new.provider, new.kind) = (provider, kind)
+            model.context.insert(new)
+        }
+        if let giro = model.fetch(Account.self).min(by: { $0.createdAt < $1.createdAt }) {
+            for (i, (payee, purpose, cents)) in [("Allianz Versicherungs-AG", "Hausrat 2027", -8_940), ("PayPal Europe S.a.r.l.", "PP.1234.PP . SPOTIFY, Ihr Einkauf bei SPOTIFY", -1_099), ("Vattenfall Europe Sales", "Abschlag Strom", -8_900), ("Telekom Deutschland GmbH", "Mobilfunk", -3_995),
+                                                 ("auxmoney GmbH", "Rate", -12_500), ("ADAC e.V.", "Mitgliedsbeitrag", -5_400), ("Bäckerei Übung", "Kartenzahlung", -640), ("AMAZON EU SARL", "Bestellung", -2_399), ("E.ON Energie", "Gas", -6_100), ("RUNDFUNK ARD, ZDF, DRADIO", "Beitrag", -5_508)].enumerated() {
+                model.context.insert(Booking(ImportedBooking(date: Day.calendar.startOfDay(for: .now).addingTimeInterval(Double(-i) * 3_600 * 20), payee: payee, purpose: purpose, cents: cents), account: giro.uid, category: nil))
+            }
+        }
+        model.save()
+    }
+}

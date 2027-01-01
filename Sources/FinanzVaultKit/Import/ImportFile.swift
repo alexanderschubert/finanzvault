@@ -47,13 +47,13 @@ public enum ImportProblem: LocalizedError, Equatable {
 
     public var errorDescription: String? {
         switch self {
-        case .empty: "Die Datei enthält keine lesbaren Umsätze in Euro."
-        case .tooLarge: "Die Datei ist zu groß."
-        case .unknown: "Dieses Format kennt FinanzVault nicht. Exportiere die Umsätze am besten als CSV-Datei."
-        case .broken: "Die Datei ist beschädigt oder unvollständig."
-        case .pdf: "Aus PDF-Dateien lassen sich keine Umsätze lesen. Exportiere sie als CSV-Datei."
-        case .oldExcel: "Dieses alte Excel-Format wird nicht gelesen. Sichere die Datei als .xlsx oder CSV."
-        case .numbers: "Numbers-Dateien werden nicht gelesen. Exportiere die Umsätze als CSV-Datei."
+        case .empty: loc("Die Datei enthält keine lesbaren Umsätze in Euro.")
+        case .tooLarge: loc("Die Datei ist zu groß.")
+        case .unknown: loc("Dieses Format kennt FinanzVault nicht. Exportiere die Umsätze am besten als CSV-Datei.")
+        case .broken: loc("Die Datei ist beschädigt oder unvollständig.")
+        case .pdf: loc("Aus PDF-Dateien lassen sich keine Umsätze lesen. Exportiere sie als CSV-Datei.")
+        case .oldExcel: loc("Dieses alte Excel-Format wird nicht gelesen. Sichere die Datei als .xlsx oder CSV.")
+        case .numbers: loc("Numbers-Dateien werden nicht gelesen. Exportiere die Umsätze als CSV-Datei.")
         }
     }
 }

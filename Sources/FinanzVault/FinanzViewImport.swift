@@ -150,7 +150,7 @@ struct FinanzViewSheet: View {
         let backup = draft.backup
         let accounts = backup.accounts.filter { withDeleted || !$0.deleted }
         let ids = Set(accounts.map(\.id))
-        FormSheet(title: "Aus FinanzView übernehmen", confirm: "Übernehmen", valid: !backup.accounts.isEmpty, action: save) {
+        FormSheet(title: loc("Aus FinanzView übernehmen"), confirm: loc("Übernehmen"), valid: !backup.accounts.isEmpty, action: save) {
             Section {
                 ForEach(accounts, id: \.id) { account in
                     LabeledContent(account.name) { Amount(cents: draft.balances[account.id] ?? 0) }
@@ -188,7 +188,7 @@ struct FinanzViewSheet: View {
             model.show(.all)
             model.place = .page(.overview)
         } catch {
-            let text = "Übernahme fehlgeschlagen: \(error.localizedDescription)"
+            let text = loc("Übernahme fehlgeschlagen: \(error.localizedDescription)")
             Task {
                 // An alert cannot open while the sheet still closes.
                 try? await Task.sleep(for: .seconds(0.6))

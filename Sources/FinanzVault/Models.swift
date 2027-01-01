@@ -29,6 +29,8 @@ final class Account {
     var points: Int?
     var pointsDay: Date?
     var iban: String = ""
+    /// `FetchRoute`: "" is the bank by FinTS, "psd2" the other way.
+    var route: String = ""
     /// The group in the sidebar, "" for none.
     var group: String = ""
     var createdAt: Date = Date.now
@@ -49,12 +51,12 @@ nonisolated enum AccountKind: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .giro: "Girokonto"
-        case .savings: "Sparkonto"
-        case .card: "Kreditkarte"
-        case .wallet: "Online-Bezahldienst"
-        case .cash: "Bargeld"
-        case .payback: "PAYBACK-Punkte"
+        case .giro: loc("Girokonto")
+        case .savings: loc("Sparkonto")
+        case .card: loc("Kreditkarte")
+        case .wallet: loc("Online-Bezahldienst")
+        case .cash: loc("Bargeld")
+        case .payback: loc("PAYBACK-Punkte")
         }
     }
     var symbol: String {
@@ -119,7 +121,7 @@ final class Booking {
         (bankKind, valueDay, otherAccount, otherBIC) = (r.bankKind ?? "", r.valueDay, r.otherAccount ?? "", r.otherBIC ?? "")
     }
 
-    var title: String { payee.isEmpty ? (purpose.isEmpty ? "Ohne Namen" : purpose) : payee }
+    var title: String { payee.isEmpty ? (purpose.isEmpty ? loc("Ohne Namen") : purpose) : payee }
 }
 
 @Model
@@ -262,21 +264,21 @@ enum SidebarItem: String, CaseIterable, Identifiable {
     var id: String { rawValue }
     var title: String {
         switch self {
-        case .overview: "Übersicht"
-        case .bookings: "Umsätze"
-        case .recurring: "Wiederkehrend"
-        case .plan: "Monatsplan"
-        case .loans: "Kredite"
-        case .cards: "Kreditkarten"
-        case .reports: "Auswertung"
-        case .categories: "Kategorien"
-        case .rules: "Regeln"
-        case .statements: "Kontoauszüge"
-        case .outbox: "Ausgangskorb"
-        case .planned: "Geplant"
-        case .templates: "Empfänger"
-        case .tags: "Tags"
-        case .contracts: "Verträge"
+        case .overview: loc("Übersicht")
+        case .bookings: loc("Umsätze")
+        case .recurring: loc("Wiederkehrend")
+        case .plan: loc("Monatsplan")
+        case .loans: loc("Kredite")
+        case .cards: loc("Kreditkarten")
+        case .reports: loc("Auswertung")
+        case .categories: loc("Kategorien")
+        case .rules: loc("Regeln")
+        case .statements: loc("Kontoauszüge")
+        case .outbox: loc("Ausgangskorb")
+        case .planned: loc("Geplant")
+        case .templates: loc("Empfänger")
+        case .tags: loc("Tags")
+        case .contracts: loc("Verträge")
         }
     }
     var symbol: String {
@@ -309,7 +311,7 @@ enum Place: Hashable {
 }
 
 enum ActiveSheet: Identifiable {
-    case account(UUID?), booking, category(UUID?), subcategory(UUID), importing(ImportDraft), importGuide
+    case addAccount, account(UUID?), booking, category(UUID?), subcategory(UUID), importing(ImportDraft), importGuide
     case accountGroup(String?, with: UUID?), rule(UUID?, from: UUID?)
     case post(UUID?), group(UUID?), transfers, finanzView(FinanzViewDraft), recurring(UUID?), assign
     case bank, payment, template(PaymentTemplate), openBanking(OpenBankingWish), tour(TourPage), about, contract(UUID?, from: UUID?)
@@ -319,6 +321,7 @@ enum ActiveSheet: Identifiable {
     #endif
     var id: String {
         switch self {
+        case .addAccount: "addAccount"
         case .account(let id): "account\(id?.uuidString ?? "")"
         case .booking: "booking"
         case .category(let id): "category\(id?.uuidString ?? "")"
@@ -365,6 +368,25 @@ final class CategoryDrag {
     }
 }
 
+/// An account dragged in the sidebar. A type of its own, so categories and bookings never mix with it.
+@Observable
+final class AccountDrag {
+    static let type = UTType.propertyList
+    @ObservationIgnored var id: UUID?
+    /// Where it would land.
+    var target: AccountGroups.Spot?
+
+    func provider(_ id: UUID) -> NSItemProvider {
+        self.id = id
+        let provider = NSItemProvider()
+        provider.registerDataRepresentation(forTypeIdentifier: Self.type.identifier, visibility: .ownProcess) { @Sendable done in
+            done(Data("<plist/>".utf8), nil)
+            return nil
+        }
+        return provider
+    }
+}
+
 /// What travels along when bookings are dragged: only their ids.
 enum BookingDrag {
     private static let prefix = "finanzvault-umsatz:"
@@ -393,6 +415,8 @@ enum Phase: Equatable {
 final class MenuState: ObservableObject {
     static let shared = MenuState()
     @Published fileprivate(set) var unlocked = false
+    /// The open page has something that `printBookings` prints.
+    @Published fileprivate(set) var prints = false
 }
 
 /// App-wide state that menus, toolbars, and views share.
@@ -418,6 +442,21 @@ final class AppModel {
     /// The fetch after the start, see `fetchAtStart`.
     @ObservationIgnored var didFetchAtStart = false
     @ObservationIgnored var fetchesByItself = false
+    /// Connections by PSD2 that are fetched after the window that is open now.
+    @ObservationIgnored var fetchQueue: [String] = []
+    @ObservationIgnored var queueIsAutomatic = false
+    /// The next window comes from the queue, and nobody asked for it.
+    @ObservationIgnored var opensAlone = false
+    /// From "Konto hinzufügen": what the next form or bank window starts with.
+    @ObservationIgnored var accountDraft: AccountDraft?
+    enum StartBank: Equatable { case links, code(String) }
+    @ObservationIgnored var startBank: StartBank?
+    #if os(macOS)
+    /// The visit to the postbox of a savings bank.
+    var postbox: PostboxRun?
+    /// The look at the points of PAYBACK.
+    var payback: PaybackRun?
+    #endif
     /// Accounts whose bookings are being fetched right now, for `AccountStatusIcon`.
     var fetching: Set<UUID> = []
     let statements = StatementBook()
@@ -438,6 +477,7 @@ final class AppModel {
     var asksForFace = false
     var place: Place? = .page(.overview) {
         didSet {
+            if MenuState.shared.prints != canPrint { MenuState.shared.prints = canPrint }
             guard let oldValue, oldValue != place else { return }
             switch step {
             case .back: ahead.append(oldValue)
@@ -465,6 +505,8 @@ final class AppModel {
     var sheet: ActiveSheet?
     #if os(macOS)
     var showInspector = true
+    /// Closed only because the window is too narrow, see `fitDetails`.
+    @ObservationIgnored var detailsWait = false
     #else
     var showInspector = false
     #endif
@@ -567,7 +609,7 @@ final class AppModel {
         try? saveQuick(nil)
         if SyncPlace.isOn {
             disconnect()
-            message = "Der Abgleich mit iCloud Drive ist jetzt aus, damit er die Sicherung nicht überschreibt. Du kannst ihn in den Einstellungen wieder einschalten."
+            message = loc("Der Abgleich mit iCloud Drive ist jetzt aus, damit er die Sicherung nicht überschreibt. Du kannst ihn in den Einstellungen wieder einschalten.")
         }
         use(vault, archive)
     }
@@ -641,7 +683,7 @@ final class AppModel {
         guard let quick else { return }
         let data = try Data(contentsOf: Store.url)
         let (vault, archive) = try await Task.detached {
-            let opened = try quick.openWithTouch(data, reason: "FinanzVault entsperren", instead: "Passwort verwenden")
+            let opened = try quick.openWithTouch(data, reason: loc("FinanzVault entsperren"), instead: loc("Passwort verwenden"))
             return (opened.vault, try Archive.read(opened.content))
         }.value
         guard phase == .locked else { return }
@@ -679,6 +721,7 @@ final class AppModel {
     func use(_ vault: Vault, _ archive: Archive) {
         resetContainer()
         archive.insert(into: context)
+        LogoBook.shared.load(context)
         try? context.save()
         forgetSums()
         self.vault = vault
@@ -712,6 +755,7 @@ final class AppModel {
         undoManager?.removeAllActions(withTarget: self)
         resetContainer()
         archive.insert(into: context)
+        LogoBook.shared.load(context)
         selection.formIntersection(archive.bookings.map(\.uid))
         if let draft = loanDraft, !draft.isDirty, let id = draft.id { loanDraft = fetch(Loan.self).first { $0.uid == id }.map(LoanDraft.init) }
         switch place {
@@ -733,6 +777,7 @@ final class AppModel {
         }
         container = Store.makeContainer()
         context.autosaveEnabled = false
+        LogoBook.shared.clear()
         forgetSums()
         settled = nil
     }
@@ -762,7 +807,7 @@ final class AppModel {
     func lock() {
         guard phase == .unlocked else { return }
         do { try persist() } catch {
-            message = "Nicht gesperrt, weil das Speichern fehlgeschlagen ist: \(error.localizedDescription)"
+            message = loc("Nicht gesperrt, weil das Speichern fehlgeschlagen ist: \(error.localizedDescription)")
             return
         }
         pendingSync?.cancel()
@@ -780,8 +825,12 @@ final class AppModel {
         clearFilters()
         search = ""
         place = .page(.overview)
+        #if os(macOS)
+        closePostbox()
+        closePayback()
+        #endif
         statements.close()
-        (trail, ahead, fetching) = ([], [], [])
+        (trail, ahead, fetching, fetchQueue) = ([], [], [], [])
         desk.clear()
         nextPayment = nil
         (fetchesPlanned, locksLater) = (false, false)
@@ -818,13 +867,13 @@ final class AppModel {
             #if os(macOS)
             let panel = NSSavePanel()
             panel.nameFieldStringValue = "FinanzVault \(Day.text(.now)).fvault"
-            panel.message = "Die Sicherung ist mit deinem jetzigen Passwort verschlüsselt."
+            panel.message = loc("Die Sicherung ist mit deinem jetzigen Passwort verschlüsselt.")
             guard panel.runModal() == .OK, let url = panel.url else { return }
             try backupData().write(to: url, options: .atomic)
             #else
             backup = VaultFile(data: try backupData())
             #endif
-        } catch { message = "Sicherung fehlgeschlagen: \(error.localizedDescription)" }
+        } catch { message = loc("Sicherung fehlgeschlagen: \(error.localizedDescription)") }
     }
 
     /// The database, with the statements inside.
@@ -840,7 +889,7 @@ final class AppModel {
     func chooseBackup() {
         #if os(macOS)
         let panel = NSOpenPanel()
-        panel.message = "Wähle eine Sicherung von FinanzVault."
+        panel.message = loc("Wähle eine Sicherung von FinanzVault.")
         guard panel.runModal() == .OK, let url = panel.url else { return }
         openBackup(url)
         #else
@@ -867,10 +916,19 @@ final class AppModel {
 
     func save() {
         settleWallets()
-        do { try persist(); syncSoon(); updateWidgetsSoon() } catch { message = "Speichern fehlgeschlagen: \(error.localizedDescription)" }
+        do { try persist(); syncSoon(); updateWidgetsSoon() } catch { message = loc("Speichern fehlgeschlagen: \(error.localizedDescription)") }
     }
 
     // MARK: Bookings
+
+    /// The bookings of a place, or the chosen statements.
+    var canPrint: Bool {
+        switch place {
+        case .account(let id): fetch(Account.self).first { $0.uid == id }?.isPoints != true
+        case .page(.bookings), .page(.statements), .category, .uncategorized: true
+        default: false
+        }
+    }
 
     func printBookings() {
         if place == .page(.statements) { printStatements(statements.chosen); return }
@@ -881,9 +939,9 @@ final class AppModel {
         wantsPrint = true
     }
 
-    func newRecurring() { sheet = fetch(Account.self).isEmpty ? .account(nil) : .recurring(nil) }
+    func newRecurring() { sheet = fetch(Account.self).isEmpty ? .addAccount : .recurring(nil) }
 
-    func newBooking() { sheet = fetch(Account.self).isEmpty ? .account(nil) : .booking }
+    func newBooking() { sheet = fetch(Account.self).isEmpty ? .addAccount : .booking }
 
     /// Adds the bookings an account does not have yet and returns how many.
     /// `checked` means the caller already left out what is there.
@@ -949,7 +1007,7 @@ final class AppModel {
                 model.save()
             }
         }
-        undo?.setActionName(copies.count == 1 ? "Umsatz löschen" : "Umsätze löschen")
+        undo?.setActionName(copies.count == 1 ? loc("Umsatz löschen") : loc("Umsätze löschen"))
     }
 
     func setDone(_ ids: Set<UUID>, _ done: Bool) {
@@ -1035,7 +1093,7 @@ final class AppModel {
     /// The category for moves between own accounts. Made when missing.
     func transferCategory() -> SpendCategory {
         if let known = fetch(SpendCategory.self).first(where: \.isTransfer) { return known }
-        let new = SpendCategory(name: "Umbuchung", symbol: "arrow.left.arrow.right", colorSlot: 3, isTransfer: true)
+        let new = SpendCategory(name: loc("Umbuchung"), symbol: "arrow.left.arrow.right", colorSlot: 3, isTransfer: true)
         context.insert(new)
         return new
     }
@@ -1099,6 +1157,7 @@ final class AppModel {
         for booking in fetch(Booking.self) where booking.accountID == id { context.delete(booking) }
         for item in fetch(Recurring.self) where item.accountID == id { context.delete(item) }
         for item in fetch(Pending.self) where item.accountID == id { context.delete(item) }
+        for item in fetch(PointEntry.self) where item.accountID == id { context.delete(item) }
         for account in fetch(Account.self) where account.payFrom == id { account.payFrom = nil }
         for loan in fetch(Loan.self) where loan.accountID == id { loan.accountID = nil }
         for item in fetch(Contract.self) where item.accountID == id { item.accountID = nil }
@@ -1146,6 +1205,26 @@ final class AppModel {
         orderAccounts(accountGroups.replacing(list, with: new))
     }
 
+    /// The accounts as the sidebar sorts them: by bank, or only in groups.
+    private var members: [AccountGroups.Member] {
+        fetch(Account.self).sorted { $0.createdAt < $1.createdAt }.map { .init(id: $0.uid, group: $0.group, bank: $0.sidebarBank) }
+    }
+    private func take(_ new: [AccountGroups.Member]) {
+        let accounts = fetch(Account.self)
+        for one in new { if let account = accounts.first(where: { $0.uid == one.id }), account.group != one.group { account.group = one.group } }
+        orderAccounts(new.map(\.id))
+    }
+    /// An account dropped anywhere between the others, also in another part.
+    @discardableResult
+    func dropAccount(_ id: UUID, at spot: AccountGroups.Spot, byBank: Bool) -> Bool {
+        guard let new = AccountGroups.dropping(id, at: spot, members, byBank: byBank, rest: loc("Weitere")) else { return false }
+        take(new)
+        return true
+    }
+    func movePart(_ name: String, by step: Int) {
+        if let new = AccountGroups.moving(part: name, by: step, members, byBank: true, rest: loc("Weitere")) { take(new) }
+    }
+
     /// One step up (-1) or down (1).
     func moveAccount(_ id: UUID, by step: Int) { if let new = accountGroups.moving(id, by: step) { orderAccounts(new) } }
 
@@ -1186,7 +1265,7 @@ final class AppModel {
     @discardableResult
     func moveCategories(_ ids: Set<UUID>, to spot: CategoryTree.Spot, undo: UndoManager? = nil) -> Bool {
         guard let moves = categoryMoves(ids, to: spot, in: fetch(SpendCategory.self)) else { return false }
-        place(moves, name: ids.count == 1 ? "Kategorie verschieben" : "Kategorien verschieben", undo: undo)
+        place(moves, name: ids.count == 1 ? loc("Kategorie verschieben") : loc("Kategorien verschieben"), undo: undo)
         return true
     }
 
@@ -1228,7 +1307,7 @@ final class AppModel {
         undo.registerUndo(withTarget: self) { [weak undo] model in
             MainActor.assumeIsolated { model.setHidden(back, !hidden, undo: undo) }
         }
-        undo.setActionName(hidden ? "Aus Leiste entfernen" : "In Leiste zeigen")
+        undo.setActionName(hidden ? loc("Aus Leiste entfernen") : loc("In Leiste zeigen"))
     }
 
     /// A group is a main category with others below it. Returns its id.
@@ -1280,6 +1359,9 @@ final class AppModel {
         fetch(Contract.self).forEach(context.delete)
         fetch(LoanExtra.self).forEach(context.delete)
         fetch(Loan.self).forEach(context.delete)
+        fetch(BankLogo.self).forEach(context.delete)
+        fetch(PointEntry.self).forEach(context.delete)
+        LogoBook.shared.clear()
         save()
     }
 
@@ -1298,14 +1380,14 @@ final class AppModel {
 
     private static func starterCategories() -> [SpendCategory] {
         [
-            .init(name: "Einkommen", symbol: "briefcase", colorSlot: 5, keywords: "Gehalt, Lohn"),
-            .init(name: "Wohnen", symbol: "house", colorSlot: 0, keywords: "Miete, Strom, Hausverwaltung"),
-            .init(name: "Lebensmittel", symbol: "cart", colorSlot: 2, budgetCents: 45000, keywords: "Supermarkt, Bäckerei, Wochenmarkt"),
-            .init(name: "Mobilität", symbol: "tram", colorSlot: 1, budgetCents: 15000, keywords: "Tankstelle, Bahn, Nahverkehr"),
-            .init(name: "Freizeit", symbol: "ticket", colorSlot: 4, budgetCents: 12000, keywords: "Kino, Restaurant, Café"),
-            .init(name: "Verträge", symbol: "doc.text", colorSlot: 6, keywords: "Mobilfunk, Internet, Versicherung"),
-            .init(name: "Gesundheit", symbol: "cross.case", colorSlot: 7, keywords: "Apotheke, Arztpraxis"),
-            .init(name: "Umbuchung", symbol: "arrow.left.arrow.right", colorSlot: 3, keywords: "Umbuchung", isTransfer: true),
+            .init(name: loc("Einkommen"), symbol: "briefcase", colorSlot: 5, keywords: "Gehalt, Lohn"),
+            .init(name: loc("Wohnen"), symbol: "house", colorSlot: 0, keywords: "Miete, Strom, Hausverwaltung"),
+            .init(name: loc("Lebensmittel"), symbol: "cart", colorSlot: 2, budgetCents: 45000, keywords: "Supermarkt, Bäckerei, Wochenmarkt"),
+            .init(name: loc("Mobilität"), symbol: "tram", colorSlot: 1, budgetCents: 15000, keywords: "Tankstelle, Bahn, Nahverkehr"),
+            .init(name: loc("Freizeit"), symbol: "ticket", colorSlot: 4, budgetCents: 12000, keywords: "Kino, Restaurant, Café"),
+            .init(name: loc("Verträge"), symbol: "doc.text", colorSlot: 6, keywords: "Mobilfunk, Internet, Versicherung"),
+            .init(name: loc("Gesundheit"), symbol: "cross.case", colorSlot: 7, keywords: "Apotheke, Arztpraxis"),
+            .init(name: loc("Umbuchung"), symbol: "arrow.left.arrow.right", colorSlot: 3, keywords: loc("Umbuchung"), isTransfer: true),
         ]
     }
 }

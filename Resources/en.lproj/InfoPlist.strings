@@ -1,0 +1,4 @@
+"NSDownloadsFolderUsageDescription" = "FinanzVault notices new statements here that you downloaded from your bank.";
+"NSLocalNetworkUsageDescription" = "FinanzVault sends statements and transfers to your own Paperless server if you set it up.";
+"NSFaceIDUsageDescription" = "FinanzVault unlocks your finances with Face ID.";
+"NSCameraUsageDescription" = "FinanzVault reads payee, IBAN, and amount from an invoice. The photo is not saved.";

@@ -129,8 +129,8 @@ enum SyncPlace {
         case wrongFolder, missing
         var errorDescription: String? {
             switch self {
-            case .wrongFolder: "In diesem Ordner liegt keine Abgleichsdatei von FinanzVault. Wähle in iCloud Drive den Ordner „FinanzVault“, den dein Mac dort anlegt (am Mac unter Einstellungen > Allgemein > iCloud Drive)."
-            case .missing: "Die Abgleichsdatei ist gerade nicht in iCloud Drive."
+            case .wrongFolder: loc("In diesem Ordner liegt keine Abgleichsdatei von FinanzVault. Wähle in iCloud Drive den Ordner „FinanzVault“, den dein Mac dort anlegt (am Mac unter Einstellungen > Allgemein > iCloud Drive).")
+            case .missing: loc("Die Abgleichsdatei ist gerade nicht in iCloud Drive.")
             }
         }
     }
@@ -346,7 +346,7 @@ extension AppModel {
         if SyncPlace.needsFolder { syncState = .needsFolder; return }
         #endif
         guard let url = SyncPlace.url else {
-            syncState = .failed("Die Datei in iCloud Drive wurde nicht gefunden. Verbinde sie neu.")
+            syncState = .failed(loc("Die Datei in iCloud Drive wurde nicht gefunden. Verbinde sie neu."))
             return
         }
         isSyncing = true
@@ -458,9 +458,9 @@ struct SyncSettings: View {
                     HStack(spacing: Space.sm) { SyncStatus(state: model.syncState); now }
                 }
                 #else
-                LabeledContent("Abgleich") { SyncStatus(state: model.syncState) }
+                LabeledContent(loc("Abgleich")) { SyncStatus(state: model.syncState) }
                 now
-                Button(model.syncState == .needsFolder ? "Ordner in iCloud Drive wählen …" : "Anderen Ordner wählen …") { picking = true }
+                Button(model.syncState == .needsFolder ? loc("Ordner in iCloud Drive wählen …") : loc("Anderen Ordner wählen …")) { picking = true }
                 #endif
                 if model.syncState == .needsPassword {
                     SecureField("Neues Passwort", text: $password).onSubmit(adopt)
@@ -476,7 +476,7 @@ struct SyncSettings: View {
                     Button("Einschalten …") { start() }.disabled(model.phase != .unlocked || !SyncFile.isAvailable)
                 }
                 #else
-                Button("Ordner in iCloud Drive wählen …") { picking = true }.disabled(model.phase != .unlocked)
+                Button(loc("Ordner in iCloud Drive wählen …")) { picking = true }.disabled(model.phase != .unlocked)
                 #endif
                 if case .failed(let text) = model.syncState { Text(text).foregroundStyle(Tone.warning) }
             }
@@ -503,12 +503,12 @@ struct SyncSettings: View {
 
     private var footer: String {
         #if os(macOS)
-        if !SyncFile.isAvailable { return "iCloud Drive ist auf diesem Mac nicht eingeschaltet (Systemeinstellungen > Apple Account > iCloud)." }
+        if !SyncFile.isAvailable { return loc("iCloud Drive ist auf diesem Mac nicht eingeschaltet (Systemeinstellungen > Apple Account > iCloud).") }
         #endif
         #if os(iOS)
-        if !SyncPlace.isOn || model.syncState == .needsFolder { return "Wähle den Ordner „FinanzVault“, den dein Mac in iCloud Drive anlegt (am Mac unter Einstellungen > Allgemein > iCloud Drive). Die Dateien darin sind mit deinem Passwort verschlüsselt." }
+        if !SyncPlace.isOn || model.syncState == .needsFolder { return loc("Wähle den Ordner „FinanzVault“, den dein Mac in iCloud Drive anlegt (am Mac unter Einstellungen > Allgemein > iCloud Drive). Die Dateien darin sind mit deinem Passwort verschlüsselt.") }
         #endif
-        return "Legt eine Kopie deiner Datenbank in iCloud Drive in den Ordner \(Variant.folder). Sie ist mit deinem Passwort verschlüsselt, Apple kann sie nicht lesen."
+        return loc("Legt eine Kopie deiner Datenbank in iCloud Drive in den Ordner \(Variant.folder). Sie ist mit deinem Passwort verschlüsselt, Apple kann sie nicht lesen.")
     }
 
     private func adopt() {
@@ -537,9 +537,9 @@ struct SyncStatus: View {
         case .off: EmptyView()
         case .waiting: Text("Wartet").foregroundStyle(.secondary)
         case .working: ProgressView().controlSize(.small)
-        case .done(let date): line("Aktuell, \(date.formatted(.dateTime.hour().minute().locale(german))) Uhr", "checkmark.icloud").foregroundStyle(.secondary)
-        case .needsPassword: line("Passwort geändert", "key.icloud").foregroundStyle(Tone.warning)
-        case .needsFolder: line("Ordner fehlt", "exclamationmark.icloud").foregroundStyle(Tone.warning)
+        case .done(let date): line(loc("Aktuell, \(date.formatted(.dateTime.hour().minute().locale(german))) Uhr"), "checkmark.icloud").foregroundStyle(.secondary)
+        case .needsPassword: line(loc("Passwort geändert"), "key.icloud").foregroundStyle(Tone.warning)
+        case .needsFolder: line(loc("Ordner fehlt"), "exclamationmark.icloud").foregroundStyle(Tone.warning)
         case .failed(let text): line(text, "exclamationmark.icloud").foregroundStyle(Tone.warning)
         }
     }
@@ -566,14 +566,14 @@ struct SyncFolderPicker: ViewModifier {
                     Task { await take(url) }
                 }
             }
-            .alert("Welche Daten sollen gelten?", isPresented: .init(get: { found != nil }, set: { if !$0 { found = nil } }), presenting: found) { bookmark in
-                Button("Aus iCloud übernehmen") { Task { await model.connect(bookmark: bookmark, taking: true) } }
-                Button("Beides zusammenführen") { Task { await model.connect(bookmark: bookmark, taking: false) } }
-                Button("Abbrechen", role: .cancel) {}
+            .alert(loc("Welche Daten sollen gelten?"), isPresented: .init(get: { found != nil }, set: { if !$0 { found = nil } }), presenting: found) { bookmark in
+                Button(loc("Aus iCloud übernehmen")) { Task { await model.connect(bookmark: bookmark, taking: true) } }
+                Button(loc("Beides zusammenführen")) { Task { await model.connect(bookmark: bookmark, taking: false) } }
+                Button(loc("Abbrechen"), role: .cancel) {}
             } message: { _ in
-                Text("In iCloud Drive liegt der Stand deiner anderen Geräte. Übernimmst du ihn, ersetzt er die Daten auf \(ThisDevice.name). Hier bleibt eine Kopie des alten Stands.\n\nBeim Zusammenführen bleiben beide Seiten erhalten. Bei Unterschieden gewinnt der Stand auf \(ThisDevice.name), und Gelöschtes kann wieder auftauchen.")
+                Text(loc("In iCloud Drive liegt der Stand deiner anderen Geräte. Übernimmst du ihn, ersetzt er die Daten auf \(ThisDevice.name). Hier bleibt eine Kopie des alten Stands.\n\nBeim Zusammenführen bleiben beide Seiten erhalten. Bei Unterschieden gewinnt der Stand auf \(ThisDevice.name), und Gelöschtes kann wieder auftauchen."))
             }
-            .alert("Falscher Ordner", isPresented: .init(get: { problem != nil }, set: { if !$0 { problem = nil } })) {
+            .alert(loc("Falscher Ordner"), isPresented: .init(get: { problem != nil }, set: { if !$0 { problem = nil } })) {
                 Button("OK") {}
             } message: { Text(problem ?? "") }
     }
@@ -602,9 +602,9 @@ struct SyncHint: ViewModifier {
                         Image(systemName: "exclamationmark.icloud").foregroundStyle(Tone.warning)
                         Text(text).font(.app(.callout)).frame(maxWidth: .infinity, alignment: .leading)
                         if model.syncState == .needsPassword {
-                            Button("Öffnen …") { model.showsSettings = true }.buttonStyle(.bordered)
+                            Button(loc("Öffnen …")) { model.showsSettings = true }.buttonStyle(.bordered)
                         } else {
-                            Button("Wählen …") { isPicking = true }.buttonStyle(.bordered)
+                            Button(loc("Wählen …")) { isPicking = true }.buttonStyle(.bordered)
                         }
                     }
                     .padding(.horizontal, Space.lg).padding(.vertical, Space.sm)
@@ -616,8 +616,8 @@ struct SyncHint: ViewModifier {
 
     private var text: String? {
         switch model.syncState {
-        case .needsFolder: "Es kommen keine neuen Daten an. Wähle einmal den Ordner „FinanzVault“ in iCloud Drive."
-        case .needsPassword: "Das Passwort wurde auf einem anderen Gerät geändert. Gib es in den Einstellungen ein."
+        case .needsFolder: loc("Es kommen keine neuen Daten an. Wähle einmal den Ordner „FinanzVault“ in iCloud Drive.")
+        case .needsPassword: loc("Das Passwort wurde auf einem anderen Gerät geändert. Gib es in den Einstellungen ein.")
         default: nil
         }
     }

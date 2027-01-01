@@ -33,10 +33,8 @@ struct OverviewPage: View {
         }
         .navigationTitle("Übersicht")
         .toolbar {
-            #if os(iOS)
-            ToolbarItem { PayButton() }
-            #endif
             ToolbarItem { FetchButton() }
+            ToolbarItem { PayButton() }
         }
     }
 
@@ -46,7 +44,7 @@ struct OverviewPage: View {
         } description: {
             Text("Lege ein Konto an, oder übernimm deine Umsätze aus einer anderen Banking-App wie MoneyMoney.")
         } actions: {
-            Button("Konto anlegen") { model.sheet = .account(nil) }
+            Button("Konto anlegen") { model.sheet = .addAccount }
                 .buttonStyle(.borderedProminent)
             Button("Aus anderer App importieren …") { model.sheet = .importGuide }
             Button("Mit Beispieldaten ansehen") { SeedData.insert(into: model) }
@@ -64,9 +62,9 @@ struct OverviewPage: View {
                            days: $days)
                 if showsCards { cardSection(ledger) }
                 Flex {
-                    StatCard(title: "Einnahmen im Monat", cents: month.income, symbol: "arrow.down.left", color: Tone.incomeBar, area: "overview")
-                    StatCard(title: "Ausgaben im Monat", cents: month.expense, symbol: "arrow.up.right", color: Tone.expenseBar, area: "overview", flow: .out)
-                    StatCard(title: "Übrig", cents: month.income - month.expense, symbol: "equal", color: Tone.left, area: "overview")
+                    StatCard(title: loc("Einnahmen im Monat"), cents: month.income, symbol: "arrow.down.left", color: Tone.incomeBar, area: "overview")
+                    StatCard(title: loc("Ausgaben im Monat"), cents: month.expense, symbol: "arrow.up.right", color: Tone.expenseBar, area: "overview", flow: .out)
+                    StatCard(title: loc("Übrig"), cents: month.income - month.expense, symbol: "equal", color: Tone.left, area: "overview")
                 }
                 .fixedSize(horizontal: false, vertical: true)
                 if loose > 0 {
@@ -147,11 +145,11 @@ struct OverviewPage: View {
     private func course(_ ledger: Ledger) -> some View {
         let months = Analysis.months(ledger.flow, count: 6)
         let picked = hovered.flatMap { day in months.last { $0.month <= day } }
-        let title = picked.map { $0.month.formatted(.dateTime.month(.wide).year().locale(german)) } ?? "Letzte 6 Monate"
+        let title = picked.map { $0.month.formatted(.dateTime.month(.wide).year().locale(german)) } ?? loc("Letzte 6 Monate")
         return Card(title: title, name: "course", area: "overview") {
             HStack(spacing: Space.xxl) {
-                LegendValue(title: "Einnahmen", cents: picked?.income ?? months.reduce(0) { $0 + $1.income }, color: Tone.incomeBar)
-                LegendValue(title: "Ausgaben", cents: picked?.expense ?? months.reduce(0) { $0 + $1.expense }, color: Tone.expenseBar, flow: .out)
+                LegendValue(title: loc("Einnahmen"), cents: picked?.income ?? months.reduce(0) { $0 + $1.income }, color: Tone.incomeBar)
+                LegendValue(title: loc("Ausgaben"), cents: picked?.expense ?? months.reduce(0) { $0 + $1.expense }, color: Tone.expenseBar, flow: .out)
             }
             MonthBars(months: months, hovered: $hovered, height: 160)
         }
@@ -159,7 +157,7 @@ struct OverviewPage: View {
 
     private func ring(_ ledger: Ledger) -> some View {
         let spent = ledger.mainSpentThisMonth
-        return Card(title: "Ausgaben in diesem Monat", name: "ring", area: "overview") {
+        return Card(title: loc("Ausgaben in diesem Monat"), name: "ring", area: "overview") {
             if spent.isEmpty {
                 Text("In diesem Monat gibt es noch keine Ausgaben.").foregroundStyle(.secondary)
             } else {
@@ -169,11 +167,11 @@ struct OverviewPage: View {
     }
 
     private func upcoming(_ ledger: Ledger, _ coming: [ComingPayment]) -> some View {
-        Card(title: "Nächste Zahlungen", name: "upcoming", area: "overview") {
+        Card(title: loc("Nächste Zahlungen"), name: "upcoming", area: "overview") {
             ForEach(coming.prefix(5)) { item in
                 Button { model.place = item.place } label: {
                     HStack(spacing: Space.md) {
-                        CategoryTile(category: item.category.flatMap { ledger.categories[$0] })
+                        PayeeLogo(item.name) { CategoryTile(category: item.category.flatMap { ledger.categories[$0] }) }
                         VStack(alignment: .leading, spacing: 0) {
                             Text(item.name).fontWeight(.medium).lineLimit(1)
                             Text(Day.text(item.date)).font(.app(.callout)).foregroundStyle(.secondary).monospacedDigit()
@@ -189,7 +187,7 @@ struct OverviewPage: View {
     }
 
     private func latest(_ ledger: Ledger) -> some View {
-        Card(title: "Zuletzt", name: "latest", area: "overview") {
+        Card(title: loc("Zuletzt"), name: "latest", area: "overview") {
             if bookings.isEmpty {
                 Text("Noch keine Umsätze.").foregroundStyle(.secondary)
                 #if os(macOS)
@@ -214,7 +212,7 @@ struct OverviewPage: View {
         let spent = Dictionary(categories.map { ($0.uid, ledger.spentOfBudget($0, month: month)) }, uniquingKeysWith: { a, _ in a })
         let planned = categories.filter { $0.budgetCents > 0 }
             .sorted { Double(spent[$0.uid] ?? 0) / Double($0.budgetCents) > Double(spent[$1.uid] ?? 0) / Double($1.budgetCents) }
-        return Card(title: "Budgets", name: "budgets", area: "overview") {
+        return Card(title: loc("Budgets"), name: "budgets", area: "overview") {
             if planned.isEmpty {
                 Text("Lege bei einer Kategorie ein Budget fest, pro Monat oder gesamt.").foregroundStyle(.secondary)
                 Button("Kategorien öffnen") { model.sidebar = .categories }
@@ -304,5 +302,8 @@ private struct WealthCard: View {
     }
 }
 
-let german = Locale(identifier: "de_DE")
+/// For names of months and the like, in the language of the app.
+let german = Language.locale
+/// For days in digits, which stay as German banks write them.
+let germanDays = Locale(identifier: "de_DE")
 let euros = FloatingPointFormatStyle<Double>.Currency(code: "EUR", locale: german).precision(.fractionLength(0))

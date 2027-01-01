@@ -1,5 +1,5 @@
-#if os(iOS)
 import FinanzVaultKit
+#if os(iOS)
 import SwiftData
 import SwiftUI
 import UniformTypeIdentifiers
@@ -33,11 +33,11 @@ struct PhoneTabs: View {
 
     var body: some View {
         TabView(selection: .init(get: { tab }, set: choose)) {
-            SwiftUI.Tab("Übersicht", systemImage: ThemeStore.shared.icons.symbol(for: .overview), value: Tab.overview) { page(.page(.overview)) }
-            SwiftUI.Tab("Umsätze", systemImage: ThemeStore.shared.icons.symbol(for: .bookings), value: Tab.bookings) { page(bookings) }
-            SwiftUI.Tab("Plan", systemImage: ThemeStore.shared.icons.symbol(for: .plan), value: Tab.plan) { page(.page(.plan)) }
-            SwiftUI.Tab("Auswertung", systemImage: ThemeStore.shared.icons.symbol(for: .reports), value: Tab.reports) { page(.page(.reports)) }
-            SwiftUI.Tab("Mehr", systemImage: "ellipsis", value: Tab.more) {
+            SwiftUI.Tab(loc("Übersicht"), systemImage: ThemeStore.shared.icons.symbol(for: .overview), value: Tab.overview) { page(.page(.overview)) }
+            SwiftUI.Tab(loc("Umsätze"), systemImage: ThemeStore.shared.icons.symbol(for: .bookings), value: Tab.bookings) { page(bookings) }
+            SwiftUI.Tab(loc("Plan"), systemImage: ThemeStore.shared.icons.symbol(for: .plan), value: Tab.plan) { page(.page(.plan)) }
+            SwiftUI.Tab(loc("Auswertung"), systemImage: ThemeStore.shared.icons.symbol(for: .reports), value: Tab.reports) { page(.page(.reports)) }
+            SwiftUI.Tab(loc("Mehr"), systemImage: "ellipsis", value: Tab.more) {
                 NavigationStack(path: $path) {
                     PhoneMore().navigationDestination(for: Place.self) { PlaceView(place: $0).navigationBarTitleDisplayMode(.inline) }
                 }
@@ -56,7 +56,7 @@ struct PhoneTabs: View {
                     // An account or category is shown inside the bookings tab.
                     if place != .page(.bookings), place == bookings {
                         ToolbarItem(placement: .cancellationAction) {
-                            Button("Alle Umsätze", systemImage: "chevron.left") { model.place = .page(.bookings) }
+                            Button(loc("Alle Umsätze"), systemImage: "chevron.left") { model.place = .page(.bookings) }
                         }
                     }
                 }
@@ -109,10 +109,10 @@ private struct PhoneMore: View {
         let groups = AccountGroups(accounts.map { ($0.uid, $0.group) })
         let ledger = model.ledger
         List {
-            Section("Konten") {
+            Section(loc("Konten")) {
                 rows(groups.loose, ledger)
-                Button("Konto hinzufügen", systemImage: "plus") { model.sheet = .account(nil) }
-                if !accounts.isEmpty { Button("Gruppe hinzufügen", systemImage: "folder.badge.plus") { model.sheet = .accountGroup(nil, with: nil) } }
+                Button(loc("Konto hinzufügen"), systemImage: "plus") { model.sheet = .addAccount }
+                if !accounts.isEmpty { Button(loc("Gruppe hinzufügen"), systemImage: "folder.badge.plus") { model.sheet = .accountGroup(nil, with: nil) } }
             }
             ForEach(groups.groups) { group in
                 Section {
@@ -122,31 +122,31 @@ private struct PhoneMore: View {
                         Text(group.name)
                         Spacer()
                         Text(Money.format(accounts.filter { group.accounts.contains($0.uid) }.reduce(0) { $0 + ledger.balance(of: $1) })).monospacedDigit()
-                        Button("Gruppe bearbeiten", systemImage: "pencil") { model.sheet = .accountGroup(group.name, with: nil) }.labelStyle(.iconOnly)
+                        Button(loc("Gruppe bearbeiten"), systemImage: "pencil") { model.sheet = .accountGroup(group.name, with: nil) }.labelStyle(.iconOnly)
                     }
                 }
             }
-            Section("Zahlungen") {
-                Button("Überweisen …", systemImage: "arrow.up.right.circle") { model.pay() }
-                Button("Kontoumsätze abrufen …", systemImage: "arrow.down.circle") { model.openBank() }
+            Section(loc("Zahlungen")) {
+                Button(loc("Überweisen …"), systemImage: BankSymbol.pay) { model.pay() }
+                Button(loc("Kontoumsätze abrufen …"), systemImage: BankSymbol.fetch) { model.openBank() }
                 links(SidebarItem.payments)
             }
-            Section("Dokumente") { links(SidebarItem.documents) }
+            Section(loc("Dokumente")) { links(SidebarItem.documents) }
             // Plan and reports have tabs of their own.
-            Section("Planen") { links(SidebarItem.planning.filter { $0 != .plan && $0 != .reports }) }
-            Section("Verwalten") { links(SidebarItem.managing) }
+            Section(loc("Planen")) { links(SidebarItem.planning.filter { $0 != .plan && $0 != .reports }) }
+            Section(loc("Verwalten")) { links(SidebarItem.managing) }
             Section { PhoneActions() }
             Section { LogoFooter() }
         }
         .font(.app(.body))
         .scrollContentBackground(.hidden)
         .background { AuroraBackground() }
-        .navigationTitle("Mehr")
+        .navigationTitle(loc("Mehr"))
         .navigationBarTitleDisplayMode(.inline)
-        .confirmationDialog("„\(doomed?.name ?? "")“ löschen?", isPresented: .init(get: { doomed != nil }, set: { if !$0 { doomed = nil } }), titleVisibility: .visible) {
-            Button("Konto und Umsätze löschen", role: .destructive) { if let doomed { model.deleteAccount(doomed.uid) }; doomed = nil }
+        .confirmationDialog(loc("„\(doomed?.name ?? "")“ löschen?"), isPresented: .init(get: { doomed != nil }, set: { if !$0 { doomed = nil } }), titleVisibility: .visible) {
+            Button(loc("Konto und Umsätze löschen"), role: .destructive) { if let doomed { model.deleteAccount(doomed.uid) }; doomed = nil }
         } message: {
-            Text("Alle Umsätze und wiederkehrenden Buchungen dieses Kontos werden mit gelöscht. Das lässt sich nicht rückgängig machen.")
+            Text(loc("Alle Umsätze und wiederkehrenden Buchungen dieses Kontos werden mit gelöscht. Das lässt sich nicht rückgängig machen."))
         }
     }
 
@@ -172,12 +172,12 @@ private struct PhoneMore: View {
                 }
             }
             .contextMenu {
-                Button("Bearbeiten …", systemImage: "pencil") { model.sheet = .account(account.uid) }
-                if !account.isPoints { Button("Umsätze importieren …", systemImage: "square.and.arrow.down") { model.importFile(into: account.uid) } }
+                Button(loc("Bearbeiten …"), systemImage: "pencil") { model.sheet = .account(account.uid) }
+                if !account.isPoints { Button(loc("Umsätze importieren …"), systemImage: "square.and.arrow.down") { model.importFile(into: account.uid) } }
             }
             .swipeActions {
-                Button("Löschen", systemImage: "trash", role: .destructive) { doomed = account }.tint(.red)
-                Button("Bearbeiten", systemImage: "pencil") { model.sheet = .account(account.uid) }
+                Button(loc("Löschen"), systemImage: "trash", role: .destructive) { doomed = account }.tint(.red)
+                Button(loc("Bearbeiten"), systemImage: "pencil") { model.sheet = .account(account.uid) }
             }
         }
         .onMove { model.moveAccounts(in: ids, from: $0, to: $1) }
@@ -189,15 +189,15 @@ struct PhoneActions: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
-        Button("Umsätze importieren …", systemImage: "square.and.arrow.down") { model.choosingFile = true }
-        Button("Aus anderer App importieren …", systemImage: "arrow.right.arrow.left.square") { model.sheet = .importGuide }
-        Button("Als CSV exportieren …", systemImage: "square.and.arrow.up") { model.exporting = true }
-        Button("Umsätze zuordnen …", systemImage: "tag") { model.sheet = .assign }
-        Button("Umbuchungen erkennen …", systemImage: "arrow.left.arrow.right") { model.sheet = .transfers }
-        Button("Einführungstour", systemImage: "sparkles") { model.sheet = .tour(.welcome) }
-        Button("Einstellungen", systemImage: "gearshape") { model.showsSettings = true }
-        Button("Über FinanzVault", systemImage: "info.circle") { model.sheet = .about }
-        Button("Sperren", systemImage: "lock") { model.lock() }
+        Button(loc("Umsätze importieren …"), systemImage: "square.and.arrow.down") { model.choosingFile = true }
+        Button(loc("Aus anderer App importieren …"), systemImage: "arrow.right.arrow.left.square") { model.sheet = .importGuide }
+        Button(loc("Als CSV exportieren …"), systemImage: "square.and.arrow.up") { model.exporting = true }
+        Button(loc("Umsätze zuordnen …"), systemImage: "tag") { model.sheet = .assign }
+        Button(loc("Umbuchungen erkennen …"), systemImage: "arrow.left.arrow.right") { model.sheet = .transfers }
+        Button(loc("Einführungstour"), systemImage: "sparkles") { model.sheet = .tour(.welcome) }
+        Button(loc("Einstellungen"), systemImage: "gearshape") { model.showsSettings = true }
+        Button(loc("Über FinanzVault"), systemImage: "info.circle") { model.sheet = .about }
+        Button(loc("Sperren"), systemImage: "lock") { model.lock() }
     }
 }
 
@@ -209,27 +209,30 @@ struct PhoneSettings: View {
         NavigationStack {
             Form {
                 Section {
-                    NavigationLink("Bankzugang") { Form { BankSettings() }.navigationTitle("Bankzugang").navigationBarTitleDisplayMode(.inline) }
-                } footer: { Text("Zum Abrufen und Überweisen. Die PIN bleibt auf jedem Gerät für sich.").foregroundStyle(.secondary) }
+                    NavigationLink(loc("Aktualisierung")) { Form { RefreshSettings() }.navigationTitle(loc("Aktualisierung")).navigationBarTitleDisplayMode(.inline) }
+                } footer: { Text(loc("Alle Konten, ihr Abrufweg und der letzte Abruf.")).foregroundStyle(.secondary) }
+                Section {
+                    NavigationLink(loc("Bankzugang")) { Form { BankSettings() }.navigationTitle(loc("Bankzugang")).navigationBarTitleDisplayMode(.inline) }
+                } footer: { Text(loc("Zum Abrufen und Überweisen. Die PIN bleibt auf jedem Gerät für sich.")).foregroundStyle(.secondary) }
                 Section {
                     NavigationLink { Form { OpenBankingSettings() }.navigationTitle("PSD2").navigationBarTitleDisplayMode(.inline) } label: {
                         Label { Text("PSD2") } icon: { PSD2Logo(size: 28) }
                     }
-                } footer: { Text("Für weitere Banken ohne FinTS.").foregroundStyle(.secondary) }
+                } footer: { Text(loc("Für weitere Banken ohne FinTS.")).foregroundStyle(.secondary) }
                 Section {
                     NavigationLink("Paperless") { Form { PaperlessSettings() }.navigationTitle("Paperless").navigationBarTitleDisplayMode(.inline) }
                 }
                 AppearanceSettings()
                 GeneralSettings()
-                Section("Sicherung") {
-                    Button("Sicherung speichern …") { close { model.saveBackup() } }
-                    Button("Sicherung wiederherstellen …") { close { model.chooseBackup() } }
+                Section(loc("Sicherung")) {
+                    Button(loc("Sicherung speichern …")) { close { model.saveBackup() } }
+                    Button(loc("Sicherung wiederherstellen …")) { close { model.chooseBackup() } }
                 }
                 SecuritySettings()
             }
-            .navigationTitle("Einstellungen")
+            .navigationTitle(loc("Einstellungen"))
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { ToolbarItem(placement: .confirmationAction) { Button("Fertig") { dismiss() } } }
+            .toolbar { ToolbarItem(placement: .confirmationAction) { Button(loc("Fertig")) { dismiss() } } }
         }
         .font(.app(.body))
         .preferredColorScheme(ThemeStore.shared.mode.scheme)
@@ -264,7 +267,7 @@ struct PhoneFiles: ViewModifier {
             .background {
                 Color.clear.fileExporter(isPresented: .init(get: { model.backup != nil }, set: { if !$0 { model.backup = nil } }), document: model.backup,
                                          contentType: .data, defaultFilename: "FinanzVault \(Day.text(.now)).fvault") { result in
-                    if case .failure(let error) = result { model.message = "Sicherung fehlgeschlagen: \(error.localizedDescription)" }
+                    if case .failure(let error) = result { model.message = loc("Sicherung fehlgeschlagen: \(error.localizedDescription)") }
                 }
             }
     }
@@ -319,14 +322,15 @@ enum PhoneTest {
                 _ = try? model.statements.add(StatementFile(info: info, pdf: pdf))
             }
             model.statements.selection = Set(model.statements.list.prefix(1).map(\.id))
-        case "outbox", "planned", "templates", "payment", "review", "approve", "paid", "switch", "bank", "banksettings", "accessoffer", "accesstaken", "psd2", "more": await bank(model, name)
+        case "outbox", "planned", "templates", "payment", "review", "approve", "paid", "switch", "bank", "banksettings", "accountroute", "accessoffer", "accessask", "accesstaken", "psd2", "more": await bank(model, name)
         case "back": model.place = .page(.loans); model.place = .page(.reports)
         case "clearing": model.place = .page(.categories); model.clearing = .one(model.ledger.tree.roots.first { !model.ledger.tree.children(of: $0).isEmpty } ?? UUID())
         case "clearingall": model.place = .page(.categories); model.clearing = .all
         case "lock": model.lock()
         case "setup": model.phase = .setup
         case "newbooking": model.sheet = .booking
-        case "newaccount": model.sheet = .account(nil)
+        case "newaccount": model.sheet = .addAccount
+        case "manualaccount": model.sheet = .account(nil)
         case "assign": model.sheet = .assign
         case "transfers": model.sheet = .transfers
         case _ where name.hasPrefix("tour"): model.sheet = .tour(TourPage(rawValue: Int(name.dropFirst(4)) ?? 0) ?? .welcome)
@@ -338,6 +342,7 @@ enum PhoneTest {
             for (i, found) in model.newContracts([]).enumerated() where i % 2 == 0 { model.take(found).ends = Day.calendar.date(byAdding: .month, value: 5, to: .now) }
             model.save()
             model.place = .page(.contracts)
+        case "providers": SeedData.companies(model); model.place = .page(.contracts)
         case "contractnew": if let first = model.newContracts([]).first { model.sheet = .contract(model.take(first).uid, from: nil) }
         case "smallnew": model.newSmallLoan("o2 My Handy")
         case "schedule", "loanplan", "loanlink": SeedData.payLoan(model); model.openLoan(model.fetch(Loan.self).max { $0.principalCents < $1.principalCents }?.uid)
@@ -375,8 +380,11 @@ extension PhoneTest {
         case "bank": model.sheet = .bank
         case "banksettings": model.showsSettings = true
         case "accessoffer": await model.pretendSharedAccess(); model.sheet = .bank
+        // The question on another device. Needs APP_ASKACCESS=1.
+        case "accessask": await model.pretendSharedAccess(); print("ACCESS offered \(AccessBook.shared.isOffered) sync \(SyncPlace.isOn) \(AccessBook.shared.problem ?? "-") \(SyncFile.testURL?.path ?? "none")")
         case "accesstaken": await model.pretendSharedAccess(); await model.share(AccessShare.self); model.showsSettings = true
         case "psd2": model.showsSettings = true
+        case "accountroute": model.setRoute(.psd2, of: [own.uid]); model.sheet = .account(own.uid)
         case "more": model.place = .page(.loans)
         case "payment", "review", "approve", "paid", "switch":
             model.sheet = .payment

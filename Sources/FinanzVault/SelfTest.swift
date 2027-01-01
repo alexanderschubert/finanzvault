@@ -1,8 +1,8 @@
+import FinanzVaultKit
 #if os(macOS)
 import AppKit
 import PDFKit
 import SwiftData
-import FinanzVaultKit
 
 /// Self-test for agents: runs the app's real functions on a test store,
 /// prints PASS or FAIL per check, and quits with exit code 0 or 1.
@@ -140,6 +140,14 @@ enum SelfTest {
             if let index = order().firstIndex(of: names[0]) { model.moveAccounts(in: model.accountGroups.loose, from: [index], to: 0) }
             if let index = order().firstIndex(of: names[1]) { model.moveAccounts(in: model.accountGroups.loose, from: [index], to: 1) }
             check("the old order can be restored", order() == names)
+            // Into another part of the sidebar: everything else stays, and it can go back.
+            let placed = model.fetch(Account.self).sorted { $0.createdAt < $1.createdAt }.map { ($0.uid, $0.group) }
+            model.setGroup("Probegruppe", of: placed[0].0)
+            let moved = model.dropAccount(placed[2].0, at: .after(placed[0].0), byBank: true)
+            check("an account can be dragged into another part", moved && model.accountGroups.groups.first { $0.name == "Probegruppe" }?.accounts == [placed[0].0, placed[2].0] && order().count == names.count)
+            for (id, group) in placed { model.setGroup(group, of: id) }
+            for i in placed.indices.dropFirst() { model.dropAccount(placed[i].0, at: .after(placed[i - 1].0), byBank: false) }
+            check("and back again", order() == names && model.accountGroups.groups.isEmpty, "\(order())")
             model.place = .category(model.fetch(SpendCategory.self).first { $0.name == "Lebensmittel" }?.uid ?? UUID())
             try? await Task.sleep(for: .seconds(0.5))
             check("a category can be opened from the sidebar", model.categoryID != nil && model.filter == .all)
@@ -343,6 +351,11 @@ enum SelfTest {
             await bank(model)
             await payments(model)
             await statements(model)
+            tileChecks(model)
+            logoChecks(model)
+            addAccountChecks(model)
+            await payback(model)
+            await postbox(model)
             await bankSite(model)
             await openBanking(model)
             groupChecks(model)
@@ -874,15 +887,41 @@ enum SelfTest {
         model.goBack()
         model.place = .page(.plan)
         check("a new page ends the way forward", model.ahead.isEmpty)
-        if let id = model.fetch(Account.self).first?.uid {
-            model.place = .account(id)
-            model.open(.ring)
-            check("the switch changes the view, not the page", model.place == .account(id) && model.bookingsView == .ring)
-            model.place = .page(.rules)
-            model.open(.bars)
-            check("from another page it leads back to the account", model.place == .account(id) && model.bookingsView == .bars)
-            model.bookingsView = .list
+        do {
+            let first = Account(name: "Eins", bank: "", kind: .giro, openingCents: 0), second = Account(name: "Zwei", bank: "", kind: .giro, openingCents: 0), saved = BankSafe.access
+            model.context.insert(first); model.context.insert(second)
+            var access = BankAccess()
+            access.links = [PracticeBank.iban: .init(account: first.uid), PracticeBank.savings: .init(account: second.uid)]
+            BankSafe.access = access
+            let run = PaymentRun(model: model)
+            check("a payment starts from the account that is open", run.source([first, second], open: second.uid) == PracticeBank.savings && run.source([first, second], open: nil) == PracticeBank.iban && run.source([first, second], open: UUID()) == PracticeBank.iban)
+            BankSafe.access = saved
+            model.context.delete(first); model.context.delete(second)
         }
+        do {
+            let before = (model.showInspector, model.detailsWait)
+            (model.showInspector, model.detailsWait) = (true, false)
+            model.fitDetails(900)
+            let isClosed = !model.showInspector
+            model.fitDetails(1_300)
+            check("the details give way in a narrow window and come back", isClosed && model.showInspector)
+            model.showInspector = false
+            model.fitDetails(900); model.fitDetails(1_300)
+            check("closed by the person they stay closed", !model.showInspector)
+            (model.showInspector, model.detailsWait) = before
+        }
+        // What the toolbar offers must fit the page.
+        let card = Account(name: "Karte", bank: "", kind: .card, openingCents: 0), club = Account(name: "Punkte", bank: "", kind: .payback, openingCents: 0), own = Account(name: "Giro", bank: "", kind: .giro, openingCents: 0)
+        for account in [card, club, own] { model.context.insert(account) }
+        model.place = .account(card.uid)
+        check("no money goes out of a card, but its bookings can be printed", !model.canPayHere && model.canPrint)
+        model.place = .account(club.uid)
+        check("points can be neither paid nor printed", !model.canPayHere && !model.canPrint)
+        model.place = .account(own.uid)
+        check("a giro account can pay", model.canPayHere && MenuState.shared.prints)
+        model.place = .page(.rules)
+        check("a page without bookings prints none", !model.canPrint && !MenuState.shared.prints)
+        for account in [card, club, own] { model.context.delete(account) }
         model.place = before
     }
 
@@ -1207,6 +1246,34 @@ enum SelfTest {
         check("number and month come from the PDF", model.statements.list.map { "\($0.number ?? 0) \(Day.text($0.day))" } == ["11 30.11.2026", "10 31.10.2026", "9 30.09.2026"], "\(model.statements.list.map(\.day))")
         check("they can be read again", model.statements.list.first.flatMap { model.statements.pdf($0.id) }.map(files.contains) == true)
 
+        // The bank hides the order for the accounts. Asking for one works there, and is refused elsewhere.
+        for refuses in [true, false] {
+            let hidden = PracticeBank(statement: "", balance: 0, documents: files, hidesDocuments: true, refusesHidden: refuses, documentVersion: 1)
+            BankRun.testSend = await hidden.send
+            let run = BankRun(model: model)
+            run.wantsStatements = true
+            run.saveSetup(login)
+            func results() async -> [StatementResult] {
+                for _ in 0..<400 { if case .statements(let r) = run.step, !run.isBusy { return r }; try? await Task.sleep(for: .seconds(0.02)) }
+                return []
+            }
+            run.start(pin: PracticeBank.pin, keep: false)
+            let first = await results()
+            guard let giro = first.first(where: \.mayAsk) else { check("the bank can be asked all the same", false, "\(first)"); continue }
+            check("nothing is asked before the click", await hidden.orders.contains("HKEKP") == false)
+            run.ask(for: giro)
+            if case .pin = run.step {} else { check("asking needs the PIN again", false) }
+            run.start(pin: PracticeBank.pin, keep: false)
+            let second = await results(), answer = second.first { $0.id == giro.id }
+            check("asking keeps the other accounts", second.map(\.id) == first.map(\.id))
+            if refuses {
+                check("a refusal shows the words of the bank", answer?.notes.first?.contains("nicht zugelassen") == true && BankSafe.access?.asksForStatements == nil, "\(answer?.notes ?? [])")
+            } else {
+                check("asking brings the statements", answer?.known == 3 && BankSafe.access?.asksForStatements == [giro.id], "\(second)")
+                check("the bank hears that they arrived", await hidden.documents?.isEmpty == true)
+            }
+        }
+
         let folder = Store.url.deletingLastPathComponent().appending(path: "auszug-test")
         try? FileManager.default.removeItem(at: folder)
         try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
@@ -1370,6 +1437,310 @@ enum SelfTest {
         if let old = model.fetch(Account.self).first(where: { $0.name == "Auszugskonto" }) { model.deleteAccount(old.uid) }
     }
 
+    /// The tiles above the accounts.
+    private static func tileChecks(_ model: AppModel) {
+        let tiles = SidebarTiles()
+        check("seven tiles, and every other page is under Mehr", tiles.pages == SidebarTiles.standard && Set(tiles.pages + tiles.rest.flatMap(\.pages)) == Set(SidebarItem.allCases) && tiles.pages.count + tiles.rest.flatMap(\.pages).count == SidebarItem.allCases.count)
+        tiles.replace(.loans, with: .contracts)
+        tiles.replace(.plan, with: .overview)
+        check("a tile can be another page, but no page twice", tiles.pages.last == .contracts && tiles.pages.contains(.plan) && tiles.rest.flatMap(\.pages).contains(.loans))
+        tiles.move(.contracts, by: 1)
+        tiles.move(.bookings, by: -1)
+        check("tiles change places", Array(tiles.pages.prefix(2)) == [.bookings, .overview] && tiles.pages.last == .contracts)
+        check("a broken setting still gives seven tiles", SidebarTiles.clean([.tags, .tags]).count == 7 && SidebarTiles.clean([.tags, .tags]).first == .tags && SidebarTiles.clean(SidebarItem.allCases).count == 7)
+        tiles.reset()
+        check("they can be reset", tiles.pages == SidebarTiles.standard)
+        let mosaic = SidebarMosaic()
+        mosaic.resize(.loans, .large); mosaic.replace(.reports, with: .contracts); mosaic.replace(.plan, with: .overview); mosaic.add(.tags); mosaic.remove(.statements)
+        check("tiles of the mosaic change size and page, none is there twice", mosaic.tiles.map(\.page) == [.overview, .bookings, .plan, .loans, .contracts, .tags] && mosaic.tiles[3].size == .large && mosaic.rest.flatMap(\.pages).contains(.statements)
+              && Set(mosaic.tiles.map(\.page) + mosaic.rest.flatMap(\.pages)) == Set(SidebarItem.allCases))
+        check("the mosaic is read as it was written", SidebarMosaic.read(SidebarMosaic.text(mosaic.tiles)) == mosaic.tiles && SidebarMosaic.read("quatsch:9,plan:4") == SidebarMosaic.standard && SidebarMosaic.read("tags:2,tags:6").count == 1)
+    }
+
+    /// A picture of the person's own for a bank.
+    private static func logoChecks(_ model: AppModel) {
+        func picture(_ width: Int, _ height: Int, clear: Bool) -> Data {
+            let context = CGContext(data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0, space: CGColorSpace(name: CGColorSpace.sRGB)!, bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue)!
+            if !clear { context.setFillColor(CGColor(srgbRed: 0, green: 0, blue: 1, alpha: 1)); context.fill(CGRect(x: 0, y: 0, width: width, height: height)) }
+            context.setFillColor(CGColor(srgbRed: 1, green: 0, blue: 0, alpha: 1))
+            context.fillEllipse(in: CGRect(x: width / 4, y: height / 4, width: width / 2, height: height / 2))
+            return NSBitmapImageRep(cgImage: context.makeImage()!).representation(using: .png, properties: [:])!
+        }
+        func corner(_ data: Data?) -> [Int] {
+            guard let data, let color = NSBitmapImageRep(data: data)?.colorAt(x: 2, y: 2)?.usingColorSpace(.sRGB) else { return [] }
+            return [color.redComponent, color.greenComponent, color.blueComponent, color.alphaComponent].map { Int(($0 * 10).rounded()) }
+        }
+        // English is complete in what it puts in, and German stays what is in the source.
+        let english = Language.read()
+        check("the English texts are in the app", english.count > 2_000 && english["Umsätze"] == "Transactions" && english["Verträge"] == "Contracts", "\(english.count)")
+        check("each keeps its places", english.allSatisfy { $0.key.components(separatedBy: "%@").count == $0.value.components(separatedBy: "%@").count })
+        check("the tests run in German", !Language.isEnglish && loc("Umsätze") == "Umsätze" && loc("\(3) Konten, 5 %") == "3 Konten, 5 %")
+        // The public app has no logos. With Logos/Firmen.xcassets each belongs to an id, and an unknown one keeps its letters or symbol.
+        let shipped = (Provider.all + Provider.companies).compactMap { ProviderLogo.name(for: $0) }
+        check("the app has all logos or none", shipped.isEmpty || shipped.count >= 118 && Provider.companies.allSatisfy { ProviderLogo.name(for: $0) == "Contract_\($0.id)" }, "\(shipped.count)")
+        check("a bank without a logo keeps its letters", ProviderLogo.name(for: Provider.with(id: "gls-bank")!) == nil && ProviderLogo.name(for: Provider.with(id: "sparkasse")!) == (shipped.isEmpty ? nil : "Bank_sparkasse"))
+        let see = corner(LogoBook.prepare(picture(400, 200, clear: true))), own = corner(LogoBook.prepare(picture(400, 200, clear: false)))
+        // The color space of the picture shifts blue a little.
+        check("a see-through logo gets a white ground, another keeps its own", see == [10, 10, 10, 10] && own.count == 4 && own[0] < 3 && own[1] < 3 && own[2] > 8 && own[3] == 10, "\(see) \(own)")
+        check("what is no picture is refused", !model.setLogo(Data("kein Bild".utf8), for: "sparkasse") && model.fetch(BankLogo.self).isEmpty)
+        model.setLogo(picture(400, 200, clear: true), for: "sparkasse")
+        model.setLogo(picture(200, 200, clear: false), for: "sparkasse")
+        check("a bank has one picture", model.fetch(BankLogo.self).count == 1 && LogoBook.shared.pictures["sparkasse"]?.width == 160)
+        let data = try? JSONEncoder().encode(Archive(from: model.context)), copy = data.flatMap { try? Archive.read($0) }
+        check("it is saved in the database and stays small", copy?.logos?.first?.provider == "sparkasse" && (copy?.logos?.first?.picture.count ?? .max) < 60_000)
+        if let copy { try? model.replaceContents(with: copy) }
+        check("it comes back from a sync", LogoBook.shared.pictures["sparkasse"] != nil && model.fetch(BankLogo.self).first?.uid == BankLogo.uid("sparkasse"))
+        model.setLogo(nil, for: "sparkasse")
+        check("without it the tile of the app is back", LogoBook.shared.pictures.isEmpty && model.fetch(BankLogo.self).isEmpty)
+    }
+
+    /// "Konto hinzufügen": what a number means and where it leads.
+    private static func addAccountChecks(_ model: AppModel) {
+        let access = BankSafe.access, own = Account(name: "Schon da", bank: "Übungssparkasse", kind: .giro, openingCents: 0)
+        own.iban = "DE89370400440532013000"
+        model.context.insert(own); model.save()
+        defer { BankSafe.access = access; model.deleteAccount(own.uid); (model.sheet, model.accountDraft, model.startBank) = (nil, nil, nil) }
+        BankSafe.access = nil
+        func read(_ text: String) -> BankNumber { BankNumber.read(text, model) }
+        check("a number is read while it is typed", read("") == .empty && read("DE8937") == .unfinished && read("3704") == .unfinished && read("DE00370400440532013000") == .wrong && read("123456789") == .wrong && read("FR1420041010050500013M02606") == .foreign)
+        check("an account that is here is found", read("DE89 3704 0044 0532 0130 00") == .known("Schon da"))
+        let iban = PracticeBank.iban
+        check("an IBAN and a bank code name the bank", read(iban) == .bank(code: PracticeBank.bankCode, iban: iban, connected: false) && read(PracticeBank.bankCode) == .bank(code: PracticeBank.bankCode, iban: "", connected: false))
+        model.addAccount(read(iban))
+        check("a new bank opens its window with the code", model.sheet?.id == "bank" && model.startBank == .code(PracticeBank.bankCode))
+        var other = BankAccess()
+        (other.login.product, other.login.address, other.login.bankCode, other.login.user) = ("0123456789ABCDEF012345678", "https://bank.example/fints30", PracticeBank.bankCode, "erika")
+        BankSafe.access = other
+        model.addAccount(read(iban))
+        check("the bank with an access asks which accounts", model.startBank == .links)
+        if case .other(let code, _, _) = read("37040044") { check("another bank is told apart", code == "37040044") } else { check("another bank is told apart", false) }
+        let count = model.fetch(Account.self).count
+        model.addAccount(.card("visa"))
+        check("a card starts the form", model.accountDraft?.kind == .card && model.accountDraft?.provider == "visa" && model.fetch(Account.self).count == count)
+        check("every offer is a known one", AccountOffer.cards.allSatisfy { Provider.with(id: $0) != nil })
+    }
+
+    /// The points at payback.de: the person signs in, the app only reads, and stops once it is signed out.
+    static func payback(_ model: AppModel) async {
+        let practice = PracticePayback()
+        guard let server = try? PracticeSite([:], answer: { practice.answer($0) }) else { check("the practice points start", false); return }
+        await server.start()
+        BankSite.testPayback = server.url
+        let before = model.payback == nil && model.fetch(Account.self).allSatisfy { !$0.isPoints }
+        model.lookAtPayback()
+        check("nothing looks at points before the person connected them", before && model.payback == nil)
+        let club = Account(name: "PAYBACK", bank: "", kind: .payback, openingCents: 0)
+        model.context.insert(club); model.save()
+        defer { model.closePayback(); SiteLogin.remove(PaybackState.host); BankSite.testPayback = nil; PaybackState.saved = PaybackState(); model.deleteAccount(club.uid); server.stop() }
+        @MainActor func done() async -> PaybackRun? {
+            for _ in 0..<400 where model.payback?.phase == .working { try? await Task.sleep(for: .seconds(0.05)) }
+            return model.payback
+        }
+        // Signed out: the example on the page is no state.
+        model.fetchPayback()
+        let out = await done()
+        check("signed out it asks for the person", out?.phase == .needsPerson && club.points == nil && PaybackState.saved.needsPerson, out?.text ?? "")
+
+        let browser = BankBrowser(site: BankSite(url: server.url, name: "PAYBACK", accounts: [club.uid]), model: model)
+        if let view = browser.top {
+            let window = NSWindow.unseen(view), watch = Task { await browser.watchPayback() }
+            try? await Task.sleep(for: .seconds(1.2))
+            check("before the sign-in nothing is taken", club.points == nil && !PaybackState.saved.isOn)
+            check("without stored data the fields stay empty", (try? await view.evaluateJavaScript("document.forms[0].elements[0].value")) as? String == "")
+            _ = try? await view.evaluateJavaScript("document.getElementById('go').click()")
+            for _ in 0..<100 where practice.state.withLock({ $0.sent.count }) < 1 || view.isLoading { try? await Task.sleep(for: .seconds(0.05)) }
+            try? await Task.sleep(for: .seconds(0.3))
+            _ = try? await view.evaluateJavaScript("document.getElementById('go').click()")
+            for _ in 0..<200 where club.points == nil { try? await Task.sleep(for: .seconds(0.05)) }
+            check("after the sign-in the points come by themselves", club.points == 12_345 && club.pointsDay != nil && PaybackState.saved.isOn && !PaybackState.saved.needsPerson, "\(club.points ?? -1) \(browser.news)")
+            @MainActor func entries() -> [PointEntry] { model.fetch(PointEntry.self).sorted { $0.date > $1.date } }
+            for _ in 0..<200 where entries().isEmpty { try? await Task.sleep(for: .seconds(0.05)) }
+            try? await Task.sleep(for: .seconds(1))
+            for _ in 0..<600 where PaybackState.saved.hasAll != true { try? await Task.sleep(for: .seconds(0.05)) }
+            check("the whole list comes by itself: the longest time, every page, no offers", entries().map(\.points) == [45, 45, 120, -1_500, 31, 77, 9, 8] && PaybackState.saved.hasAll == true && view.title == "Punktekonto", "\(entries().map { "\($0.title) \($0.points) \($0.detail)" }) \(browser.news)")
+            browser.gatherPoints()
+            for _ in 0..<400 where browser.loop != nil { try? await Task.sleep(for: .seconds(0.05)) }
+            check("a click reads it again, nothing comes twice", entries().count == 8 && entries().first { $0.points == 31 }?.detail.contains("31,90") == true && view.title == "Punktekonto", "\(entries().map(\.points)) \(entries().last?.detail ?? "") \(view.title ?? "")")
+            check("points are in no sum of money", model.fetch(Booking.self).allSatisfy { $0.accountID != club.uid } && model.ledger.balance(of: club) == 0)
+            let copy = (try? JSONEncoder().encode(Archive(from: model.context))).flatMap { try? Archive.read($0) }
+            check("they are saved with the database", copy?.pointEntries?.count == 8)
+            watch.cancel()
+            browser.end()
+            window.orderOut(nil)
+        }
+        model.lookAtPayback()
+        check("once a day is enough for points", model.payback == nil)
+        practice.state.withLock { $0.points = "12.900" }
+        var state = PaybackState.saved
+        state.tried = Date.now.addingTimeInterval(-86_400 * 2); PaybackState.saved = state
+        model.lookAtPayback()
+        let next = await done()
+        check("the next day it reads them without a window", next?.phase == .done && club.points == 12_900 && next?.text.contains("keine neuen Umsätze") == true && model.fetch(PointEntry.self).count == 8, next?.text ?? "")
+        // Not whole yet: the look without a window gets everything, too.
+        model.fetch(PointEntry.self).forEach(model.context.delete); model.save()
+        state = PaybackState.saved
+        state.hasAll = nil; PaybackState.saved = state
+        model.fetchPayback()
+        let whole = await done()
+        check("the daily look brings the whole list the first time", whole?.phase == .done && whole?.text.contains("8 neue") == true && PaybackState.saved.hasAll == true, whole?.text ?? "")
+        // From a short list to the whole one, which is built quite differently.
+        practice.state.withLock { $0.isShort = true }
+        model.fetch(PointEntry.self).forEach(model.context.delete); model.save()
+        state = PaybackState.saved
+        (state.hasAll, state.list) = (nil, nil); PaybackState.saved = state
+        model.refreshPayback()
+        let long = await done(), all = model.fetch(PointEntry.self).sorted { $0.date > $1.date }
+        check("a short list leads to the whole one, with every line", all.count == 44 && all.prefix(4).map(\.points) == [45, 12, 7, 110] && all.allSatisfy { $0.title.hasSuffix("Übung") }, "\(all.count) \(all.prefix(6).map { "\($0.title) \($0.points)" }) \(long?.text ?? "")")
+        check("the next look goes straight there", PaybackState.saved.list?.hasSuffix("/alle") == true && PaybackState.saved.hasAll == true, PaybackState.saved.list ?? "")
+        model.refreshPayback()
+        _ = await done()
+        check("read again, nothing comes twice", model.fetch(PointEntry.self).count == 44)
+        // What the reader of 6.0 called differently stays one line.
+        if let first = all.first { first.title = "Supermarkt"; first.uid = UUID(); model.save() }
+        model.readPaybackAgain()
+        _ = await done()
+        check("a line with an older name is not added again", model.fetch(PointEntry.self).count == 44 && model.fetch(PointEntry.self).contains { $0.title == "Supermarkt Übung" && $0.points == 45 }, "\(model.fetch(PointEntry.self).count)")
+        practice.state.withLock { $0.isShort = false }
+        state = PaybackState.saved
+        (state.isManual, state.tried) = (true, nil); PaybackState.saved = state
+        model.closePayback()
+        model.lookAtPayback()
+        check("set to never, nothing looks by itself", model.payback == nil)
+        state.isManual = nil; PaybackState.saved = state
+        let way = model.refreshWays.first { $0.id == club.uid }
+        check("the settings know the way of the points", way?.kind == .payback && way?.problem == nil && way?.canRefresh == true && model.refreshWays.count == model.fetch(Account.self).count)
+        // Stored name and password are filled in, but nothing is sent before the person clicks.
+        practice.state.withLock { ($0.isInside, $0.sent) = (false, []) }
+        SiteLogin(host: PaybackState.host, user: "erika@example.org", pin: "geheim").save()
+        let again = BankBrowser(site: BankSite(url: server.url, name: "PAYBACK", accounts: [club.uid]), model: model)
+        if let view = again.top {
+            let window = NSWindow.unseen(view), watch = Task { await again.watchPayback() }
+            @MainActor func value(_ field: String) async -> String { (try? await view.evaluateJavaScript("document.querySelector('[name=\(field)]')?.value ?? ''")) as? String ?? "" }
+            for _ in 0..<100 { if await value("loginAlias") != "" { break }; try? await Task.sleep(for: .seconds(0.05)) }
+            try? await Task.sleep(for: .seconds(1.5))
+            check("the name is filled in and nothing is sent", await value("loginAlias") == "erika@example.org" && practice.state.withLock { $0.sent.isEmpty }, again.news)
+            _ = try? await view.evaluateJavaScript("document.getElementById('go').click()")
+            for _ in 0..<100 { if await value("password") != "" { break }; try? await Task.sleep(for: .seconds(0.05)) }
+            try? await Task.sleep(for: .seconds(1.5))
+            check("so is the password, and the person signs in", await value("password") == "geheim" && practice.state.withLock { $0.sent.count } == 1, again.news)
+            watch.cancel(); again.end(); window.orderOut(nil)
+        }
+        var gone = PaybackState.saved
+        (gone.isOn, gone.needsPerson, gone.tried, gone.opensItself) = (true, true, nil, true); PaybackState.saved = gone
+        model.lookAtPayback()
+        check("signed out, the window opens by itself", model.sheet?.id.hasPrefix("site") == true)
+        model.sheet = nil
+        model.lookAtPayback()
+        check("but only once a day", model.sheet == nil)
+        SiteLogin.remove(PaybackState.host)
+        (gone.needsPerson, gone.opensItself) = (false, nil); PaybackState.saved = gone
+        practice.state.withLock { ($0.isInside, $0.wall) = (true, true) }
+        model.fetchPayback()
+        let wall = await done()
+        check("a check for people is left to the person", wall?.phase == .needsPerson && club.points == 12_900)
+        state = PaybackState.saved
+        state.tried = nil; PaybackState.saved = state
+        let visits = practice.state.withLock { $0.visits }
+        model.closePayback()
+        model.lookAtPayback()
+        model.deleteAccount(club.uid)
+        check("without the account its points are gone", model.fetch(PointEntry.self).isEmpty)
+        check("after that nothing starts by itself", model.payback == nil && practice.state.withLock { $0.visits } == visits)
+    }
+
+    /// The postbox of a savings bank: sign in by itself, statements and letters apart, and never a second wrong PIN.
+    static func postbox(_ model: AppModel) async {
+        let before = Set(model.statements.list.map(\.id)), plans = model.statements.plans
+        let giro = Account(name: "Postfachgiro", bank: "Berliner Sparkasse", kind: .giro, openingCents: 0), card = Account(name: "Postfachkarte", bank: "Berliner Sparkasse", kind: .card, openingCents: 0)
+        giro.iban = PracticeBank.iban
+        model.context.insert(giro); model.context.insert(card); model.save()
+        func pdf(_ n: Int) -> Data { SampleStatement.pdf(number: n, year: 2026, month: n, opening: n * 7, lines: []) }
+        let pdfs = ["Konto_1-Auszug_2026_0012.PDF": pdf(12), "Konto_1-Auszug_2026_0010.PDF": pdf(10), "Bedingungen.pdf": SampleStatement.letter("Neue Geschäftsbedingungen. Den nächsten Kontoauszug bekommst du im Januar."), "Preise.pdf": SampleStatement.letter("Preise ab Februar")]
+        BankSite.testsPostbox = true
+        defer {
+            BankSite.testsPostbox = false
+            model.closePostbox()
+            TakenLetters.forget()
+            SiteLogin.remove("127.0.0.1")
+            try? model.statements.remove(Set(model.statements.list.map(\.id)).subtracting(before))
+            model.statements.plans = plans
+            model.deleteAccount(giro.uid); model.deleteAccount(card.uid)
+        }
+        check("every savings bank has its postbox at the same place", StatementPlan.postbox(of: URL(string: "https://www.berliner-sparkasse.de")!)?.absoluteString == "https://www.berliner-sparkasse.de/de/home/onlinebanking/e_postfach.html" && StatementPlan.postbox(of: URL(string: "https://www.paypal.com")!) == nil)
+
+        @MainActor func visit(_ bank: PracticePostbox, _ login: SiteLogin?, byItself: Bool = false) async -> (run: PostboxRun, server: PracticeSite)? {
+            guard let server = try? PracticeSite([:], answer: { bank.answer($0) }) else { check("the practice postbox starts", false); return nil }
+            await server.start()
+            if let login { login.save() }
+            model.fetchPostbox(BankSite(url: server.url, name: "Übungssparkasse", accounts: [giro.uid, card.uid]), byItself: byItself)
+            guard let run = model.postbox else { check("the visit starts", false); return nil }
+            for _ in 0..<1_600 where !run.isOver { try? await Task.sleep(for: .seconds(0.05)) }
+            return (run, server)
+        }
+        let good = SiteLogin(host: "127.0.0.1", user: PracticePostbox.user, pin: PracticePostbox.pin)
+
+        let bank = PracticePostbox(pdfs: pdfs, approvals: 2)
+        guard let (run, server) = await visit(bank, good) else { return }
+        let new = model.statements.list.filter { !before.contains($0.id) }, seen = bank.state.withLock { $0 }
+        check("it signs in and takes everything", run.phase == .done && new.count == 4, "\(run.text) \(run.browser.trace) \(run.browser.report ?? "")")
+        check("name and PIN were sent once", seen.names == [PracticePostbox.user] && seen.pins == [PracticePostbox.pin], "\(seen.names) \(seen.pins.count)")
+        check("no wrong button was touched", seen.wrong.isEmpty, "\(seen.wrong)")
+        check("it signs off again", seen.signedOff == 1)
+        check("statements and letters are told apart", new.filter { !$0.isNotice }.compactMap(\.number).sorted() == [10, 12] && Set(new.filter(\.isNotice).compactMap(\.subject)) == ["Neue Fassung unserer Geschäftsbedingungen", "Preisinformation zum Girokonto"], "\(new.map { "\($0.isNotice) \($0.title)" })")
+        check("letters belong to the giro account and have the day of the postbox", new.filter(\.isNotice).allSatisfy { $0.account == giro.uid } && Set(new.filter(\.isNotice).map { Day.text($0.day) }) == ["22.12.2026", "01.12.2026"], "\(new.map { Day.text($0.day) })")
+        let group = StatementGroup.make(new, accounts: [giro, card]).first { $0.account === giro }
+        check("each account keeps them apart", group?.parts.map(\.title) == ["Kontoauszüge", "Mitteilungen"] && StatementGroup.count(new) == "2 Auszüge, 2 Mitteilungen")
+        check("the login is proven now", SiteLogin.load("127.0.0.1")?.isUnproven == nil && SiteLogin.load("127.0.0.1")?.tried != nil)
+
+        // The next time nothing is loaded or opened again, also not what was deleted here.
+        if let one = new.first(where: \.isNotice) { try? model.statements.remove([one.id]) }
+        model.fetchPostbox(run.site)
+        if let again = model.postbox { for _ in 0..<1_600 where !again.isOver { try? await Task.sleep(for: .seconds(0.05)) }; check("a second visit finds nothing new", again.phase == .done && again.text == "Nichts Neues im Postfach." && bank.state.withLock { $0.opened.count } == seen.opened.count, again.text) }
+        check("deleted letters stay deleted", model.statements.list.count == before.count + 3)
+        server.stop()
+
+        // A wrong PIN goes out once, and never again by itself.
+        let strict = PracticePostbox(pdfs: pdfs)
+        var bad = good
+        bad.pin = "99999"
+        if let (run, server) = await visit(strict, bad) {
+            check("a refused PIN says so", run.phase == .failed && run.text.contains("nicht angenommen") && run.text.contains("fehlgeschlagen"), run.text)
+            check("it is kept in mind", SiteLogin.load("127.0.0.1")?.isUnproven == true)
+            model.fetchPostbox(run.site)
+            if let again = model.postbox { for _ in 0..<800 where !again.isOver { try? await Task.sleep(for: .seconds(0.05)) } }
+            check("the wrong PIN is not sent again", strict.state.withLock { $0.pins } == ["99999"], "\(strict.state.withLock { $0.pins.count })")
+            server.stop()
+        }
+        // A form that leads somewhere else gets nothing.
+        let trap = PracticePostbox(pdfs: pdfs, isTrap: true)
+        if let (run, server) = await visit(trap, good) {
+            check("a form to another place gets no PIN", run.phase == .failed && run.text.contains("keine PIN eingetragen") && trap.state.withLock { $0.names.isEmpty && $0.pins.isEmpty }, run.text)
+            server.stop()
+        }
+        // By itself: only when due, once a day, not after a refusal.
+        var plan = StatementPlan()
+        (plan.isOn, plan.address, plan.rhythm) = (true, "https://127.0.0.1", .daily)
+        model.statements.plans = [giro.uid: plan]
+        model.closePostbox()
+        var slow = plan, other = plan
+        (slow.address, slow.rhythm, other.address, other.rhythm) = ("https://www.berliner-sparkasse.de", .monthly, "https://www.americanexpress.com", .weekly)
+        model.statements.plans = [giro.uid: slow, card.uid: other]
+        model.speedUp(["www.berliner-sparkasse.de"])
+        check("a stored login brings the postbox every day, other sites stay", model.statements.plans[giro.uid]?.rhythm == .daily && model.statements.plans[card.uid]?.rhythm == .weekly)
+        model.statements.plans = [giro.uid: plan]
+        var login = good
+        login.tried = .now; login.save()
+        model.lookIntoPostboxes()
+        check("once a day is enough", model.postbox == nil)
+        login.tried = nil; login.isUnproven = true; login.save()
+        model.lookIntoPostboxes()
+        check("nothing starts by itself after a refusal", model.postbox == nil)
+        login.isUnproven = nil; login.save()
+        model.lookIntoPostboxes()
+        check("what is due starts by itself", model.postbox?.isByItself == true)
+        model.closePostbox()
+    }
+
     /// The window with the website of a bank, against a practice site on this Mac.
     static func bankSite(_ model: AppModel) async {
         let before = Set(model.statements.list.map(\.id))
@@ -1388,7 +1759,7 @@ enum SelfTest {
             "/": ("text/html", nil, PracticeSite.page), "/karte.pdf": ("application/pdf", "Kreditkartenabrechnung.pdf", pdf(5)),
             "/Konto_1-Auszug_2026_0008.PDF": ("application/pdf", nil, pdf(8)), "/Konto_1-Auszug_2026_0009.PDF": ("application/pdf", nil, pdf(9)),
             "/Konto_1-Auszug_2026_0010.PDF": ("application/octet-stream", nil, pdf(10)), "/alle.zip": ("application/zip", "alle.zip", (try? Data(contentsOf: zip)) ?? Data()),
-            "/liste": ("text/html", nil, PracticeSite.list), "/aktivitaeten": ("text/html", nil, PracticeSite.activity()), "/karte": ("text/html", nil, PracticeSite.cards(bookings: true, statements: true)), "/start": ("text/html", nil, PracticeSite.start),
+            "/liste": ("text/html", nil, PracticeSite.list), "/aktivitaeten": ("text/html", nil, PracticeSite.activity()), "/karte": ("text/html", nil, PracticeSite.cards(bookings: true, statements: true)), "/start": ("text/html", nil, PracticeSite.start), "/myaccount/summary": ("text/html", nil, Data("<!doctype html><html lang=\"de\"><meta charset=\"utf-8\"><body><div><h2>PayPal-Guthaben</h2><p>7,30 €</p><small>Verfügbar</small></div><ul><li><span>28. Dez.</span> <b>Musterladen</b> <span>−1,00 €</span></li></ul></body></html>".utf8)),
             "/transaktionen": ("text/html", nil, PracticeSite.cards(bookings: true, statements: false)), "/abrechnungen": ("text/html", nil, PracticeSite.cards(bookings: false, statements: true)), "/vergangen": ("text/html", nil, PracticeSite.cards(bookings: false, statements: false, older: true)), "/Konto_1-Auszug_2026_0013.PDF": ("application/pdf", nil, pdf(13)), "/Konto_1-Auszug_2026_0014.PDF": ("application/pdf", nil, pdf(14)), "/aktuell": ("text/html", nil, PracticeSite.folding), "/activity.csv": ("text/csv", nil, Data("Datum,Beschreibung,Betrag\n06/12/2026,HOTEL UEBUNG,\"64,40\"\n09/12/2026,CAFE UEBUNG,\"6,99\"\n".utf8)), "/Konto_1-Auszug_2026_0011.PDF": ("application/pdf", nil, pdf(11)), "/Konto_1-Auszug_2026_0012.PDF": ("application/pdf", nil, pdf(12)), "/umsaetze.csv": ("text/csv", "umsaetze.csv", Data("Datum;Beschreibung;Betrag\n01.12.2026;Hotel Übung;120,50\n03.12.2026;Café Übung;9,80\n05.12.2026;Zahlung erhalten;-50,00\n".utf8)),
             "/Konto_1-Auszug_2026_0001.PDF": ("application/pdf", nil, pdf(1)), "/Konto_1-Auszug_2026_0002.PDF": ("application/pdf", nil, pdf(2)), "/Konto_1-Auszug_2026_0003.PDF": ("application/pdf", nil, pdf(3)),
             "/hinweis.bin": ("application/octet-stream", "hinweis.bin", Data("nur Text".utf8))]) else { check("the practice site starts", false); return }
@@ -1595,6 +1966,30 @@ enum SelfTest {
             wallet.openingCents = 5_000
             model.save()
             check("credit pays when there is enough", own().count == 1 && credit() == 679)
+            // The credit the page names counts, whatever the payments add up to.
+            let window = BankBrowser(site: BankSite(url: server.url.appending(path: "aktivitaeten"), name: "PayPal", accounts: [wallet.uid]), model: model)
+            // Without a size nothing on the page can be seen.
+            let place = window.views.first.map { NSWindow.unseen($0) }
+            defer { place?.orderOut(nil) }
+            _ = await wait { window.top?.url?.path == "/aktivitaeten" && !window.isLoading }
+            window.fetchByReading()
+            for _ in 0..<600 where window.loop != nil { try? await Task.sleep(for: .seconds(0.05)) }
+            check("PayPal tells its credit, and the list is read, too", credit() == 1_520 && window.news.contains("15,20") && window.imports.first?.file.accounts.first?.result.bookings.count == 4, "\(credit()) \(window.news)")
+            if let draft = window.imports.first { _ = try? model.take(model.plans(for: draft), categories: false) }
+            model.save()
+            check("new payments and their other side do not move it", credit() == 1_520 && wallet.openingCents == 5_000 && own().count > 4 && wallet.bankText?.contains("Guthaben vom") == true, "\(credit()) \(wallet.openingCents) \(own().count)")
+            let count = own().count
+            model.save()
+            check("and saving again changes nothing", own().count == count && credit() == 1_520)
+            // Signed in on the start page: it has the credit, but only a short list.
+            (window.lastCredit, window.imports) = (nil, [])
+            wallet.bankDay = nil
+            window.views.first?.load(URLRequest(url: server.url.appending(path: "start")))
+            _ = await wait { window.top?.url?.path == "/start" && !window.isLoading }
+            window.fetchByReading()
+            for _ in 0..<900 where window.loop != nil { try? await Task.sleep(for: .seconds(0.05)) }
+            check("from any page it goes to the credit and then to the list", credit() == 730 && window.top?.url?.path == "/aktivitaeten" && window.imports.count == 1, "\(credit()) \(window.top?.url?.path ?? "") \(window.news)")
+            window.end()
             model.delete(Set(model.fetch(Booking.self).filter { $0.accountID == giro.uid && $0.cents == -4_321 }.map(\.uid)), undo: nil)
         }
         for new in [wallet, amex] { model.statements.plans[new.uid] = nil; model.deleteAccount(new.uid) }
@@ -1892,6 +2287,51 @@ enum SelfTest {
             model.place = .account(made.uid)
             model.fetchFromBank()
             check("this account is fetched there, not from the savings bank", model.sheet?.id.hasPrefix("openBanking") == true)
+            model.sheet = nil
+            // The savings bank has it, too: FinTS goes first until the person says otherwise.
+            var bank = BankAccess()
+            (bank.login.product, bank.login.address, bank.login.bankCode, bank.login.user) = ("0123456789ABCDEF012345678", "https://bank.example/fints30", PracticeBank.bankCode, "erika")
+            bank.links = [iban: .init(account: made.uid)]
+            BankSafe.access = bank
+            defer { BankSafe.access = nil; model.fetchQueue = [] }
+            check("the account says nothing when both ways are ready", model.routeNote(.bank, for: made) == nil && model.routeNote(.psd2, for: made) == nil)
+            check("both ways are there, and FinTS goes first", model.routes.map(\.hasBoth) == [true] && !model.usesPSD2(made) && model.openConnection == nil)
+            let quiet = OpenBankingRun(model: model)
+            quiet.fetch("s1")
+            check("then PSD2 leaves the account alone", await wait(quiet) { if case .done(let text) = $0 { text.contains("FinTS") } else { false } } && model.sheet == nil)
+            model.setRoute(.psd2, of: [made.uid])
+            model.fetchFromBank()
+            check("chosen, it comes by PSD2", model.sheet?.id.hasPrefix("openBanking") == true && model.usesPSD2(made))
+            model.sheet = nil
+            let copy = (try? JSONEncoder().encode(Archive(from: model.context))).flatMap { try? Archive.read($0) }
+            check("the choice is saved for all devices", copy?.accounts.first { $0.uid == made.uid }?.route == "psd2" && copy?.accounts.filter { $0.route != nil }.count == 1)
+            model.place = .page(.overview)
+            model.fetchFromBank()
+            check("with nothing left for FinTS only PSD2 is asked", model.sheet?.id.hasPrefix("openBanking") == true && model.fetchQueue.isEmpty, model.sheet?.id ?? "")
+            model.sheet = nil
+            let other = Account(name: "Nur FinTS", bank: "", kind: .giro, openingCents: 0)
+            model.context.insert(other); model.save()
+            bank.links["DE89370400440532013000"] = .init(account: other.uid); BankSafe.access = bank
+            model.fetchFromBank()
+            check("with both, one comes after the other", model.sheet?.id == "bank" && model.fetchQueue == ["s1"])
+            model.sheet = nil
+            model.setRoute(.psd2, of: [other.uid])
+            check("PSD2 without a connection is said, and FinTS goes on", !model.usesPSD2(other) && model.routeNote(.psd2, for: other)?.text.contains("Bis dahin läuft FinTS") == true)
+            model.setRoute(.bank, of: [other.uid])
+            model.nextFetch()
+            check("and then PSD2", model.sheet?.id.hasPrefix("openBanking") == true && model.fetchQueue.isEmpty)
+            model.sheet = nil
+            model.fetchEverything(byItself: true)
+            check("a start of the app does not use up the looks of a day", model.sheet?.id == "bank" && model.fetchQueue.isEmpty)
+            model.sheet = nil
+            if var late = OpenBankingAccess.saved {
+                late.connections[0].until = .now.addingTimeInterval(-60); OpenBankingAccess.saved = late
+                check("when the approval is over, FinTS steps in", model.routeNote(.psd2, for: made)?.text.contains("abgelaufen") == true && !model.usesPSD2(made) && model.routes.first?.isOver == true)
+                late.connections[0].until = .now.addingTimeInterval(86_400); OpenBankingAccess.saved = late
+            }
+            let share = try? AccessShare.here()
+            check("key and connection go to the other devices, the PIN does not", share?.key?.pem.contains("PRIVATE KEY") == true && share?.connections.count == 1 && share?.links.count == 2)
+            model.deleteAccount(other.uid)
             (model.sheet, model.place) = (nil, before)
             model.deleteAccount(made.uid)
         }

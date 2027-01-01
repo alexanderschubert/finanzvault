@@ -35,6 +35,22 @@ enum SampleStatement {
         return data as Data
     }
 
+    /// Any other letter of the bank.
+    static func letter(_ text: String) -> Data {
+        let data = NSMutableData()
+        var box = CGRect(x: 0, y: 0, width: 595, height: 842)
+        guard let consumer = CGDataConsumer(data: data), let context = CGContext(consumer: consumer, mediaBox: &box, nil) else { return Data() }
+        context.beginPDFPage(nil)
+        for (line, y, size) in [("Übungssparkasse", 770.0, 18.0), (text, 700, 11), ("Beispiel ohne echte Daten", 56, 8)] {
+            let font = CTFontCreateUIFontForLanguage(.system, size, nil)!
+            context.textPosition = CGPoint(x: 56, y: y)
+            CTLineDraw(CTLineCreateWithAttributedString(CFAttributedStringCreate(nil, line as CFString, [kCTFontAttributeName: font] as CFDictionary)), context)
+        }
+        context.endPDFPage()
+        context.closePDF()
+        return data as Data
+    }
+
     /// One per month, the last one for November 2026.
     static func list(_ count: Int) -> [Data] {
         (0..<count).reversed().map { back in

@@ -7,13 +7,13 @@ public enum VaultError: LocalizedError, Equatable {
 
     public var errorDescription: String? {
         switch self {
-        case .wrongPassword: "Das Passwort stimmt nicht."
-        case .damaged: "Die Datenbank ist beschädigt oder keine FinanzVault-Datei."
-        case .weakPassword: "Das Passwort braucht mindestens \(Vault.minimumLength) Zeichen."
-        case .wrongPIN: "Die PIN stimmt nicht."
-        case .weakPIN: "Die PIN braucht mindestens \(QuickUnlock.minimumPIN) Ziffern und darf nicht zu einfach sein."
-        case .unavailable: "Das geht auf diesem Gerät nicht."
-        case .crypto: "Die Verschlüsselung ist fehlgeschlagen."
+        case .wrongPassword: loc("Das Passwort stimmt nicht.")
+        case .damaged: loc("Die Datenbank ist beschädigt oder keine FinanzVault-Datei.")
+        case .weakPassword: loc("Das Passwort braucht mindestens \(Vault.minimumLength) Zeichen.")
+        case .wrongPIN: loc("Die PIN stimmt nicht.")
+        case .weakPIN: loc("Die PIN braucht mindestens \(QuickUnlock.minimumPIN) Ziffern und darf nicht zu einfach sein.")
+        case .unavailable: loc("Das geht auf diesem Gerät nicht.")
+        case .crypto: loc("Die Verschlüsselung ist fehlgeschlagen.")
         }
     }
 }

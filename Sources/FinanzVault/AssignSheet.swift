@@ -143,8 +143,8 @@ struct AssignSheet: View {
     }
 
     private func detail(_ group: PayeeGroup, _ items: [Booking]) -> String {
-        let count = items.count == 1 ? "1 Umsatz" : "\(items.count) Umsätze"
-        let word = !remember ? "" : group.keyword.map { " · Stichwort „\($0)“" } ?? " · ohne Stichwort"
-        return count + (items.first.map { " · zuletzt \(Day.text($0.date))" } ?? "") + word
+        let count = items.count == 1 ? loc("1 Umsatz") : loc("\(items.count) Umsätze")
+        let word = !remember ? "" : group.keyword.map { loc(" · Stichwort „\($0)“") } ?? loc(" · ohne Stichwort")
+        return count + (items.first.map { loc(" · zuletzt \(Day.text($0.date))") } ?? "") + word
     }
 }

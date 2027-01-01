@@ -62,7 +62,7 @@ struct ComingPayment: Identifiable {
         let transfer = categories.first(where: \.isTransfer)?.uid
         return accounts.compactMap { account in
             guard let next = CardTerms.next(account.statements(ledger, count: 2)), let due = next.period.due else { return nil }
-            return ComingPayment(id: account.uid, name: "Abrechnung \(account.name)", date: due, cents: -next.cents, category: transfer, place: .page(.cards))
+            return ComingPayment(id: account.uid, name: loc("Abrechnung \(account.name)"), date: due, cents: -next.cents, category: transfer, place: .page(.cards))
         }
     }
 }
@@ -91,7 +91,7 @@ struct CardsPage: View {
                 } description: {
                     Text("Lege ein Konto mit der Art „Kreditkarte“ an, oder ändere die Art bei einem vorhandenen Konto.")
                 } actions: {
-                    Button("Konto anlegen") { model.sheet = .account(nil) }.buttonStyle(.borderedProminent)
+                    Button("Konto anlegen") { model.addAccount(.hand(.card)) }.buttonStyle(.borderedProminent)
                 }
             } else {
                 ScrollView {
@@ -137,15 +137,15 @@ struct CardsPage: View {
                     VStack(alignment: .leading, spacing: 0) {
                         Text(balance > 0 ? "Guthaben" : "Aktuell offen").foregroundStyle(.secondary)
                         Amount(cents: balance).font(.display(20))
-                        Text(account.bankText ?? "Aus deinen Umsätzen berechnet").font(.app(.callout)).foregroundStyle(.secondary)
+                        Text(account.bankText ?? loc("Aus deinen Umsätzen berechnet")).font(.app(.callout)).foregroundStyle(.secondary)
                     }
                     if let points = account.pointsText { Label(points, systemImage: "star.circle").foregroundStyle(.secondary) }
                     if statements.isEmpty {
                         Text("Noch keine Abrechnung erkannt. Dafür braucht FinanzVault die Umsätze eines ganzen Monats und die Zahlung dazu. Den Abrechnungstag kannst du unter „Bearbeiten“ auch selbst eintragen.").foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                     } else {
                         Divider()
-                        line("Laufende Abrechnung", statements[0], account)
-                        line("Letzte Abrechnung", statements[1], account)
+                        line(loc("Laufende Abrechnung"), statements[0], account)
+                        line(loc("Letzte Abrechnung"), statements[1], account)
                         if plan.isDetected, let day = plan.terms?.billingDay {
                             Label("Abrechnungstag \(day). aus deinen Umsätzen erkannt", systemImage: "sparkle.magnifyingglass").font(.app(.callout)).foregroundStyle(.secondary)
                         }
@@ -175,12 +175,12 @@ struct CardsPage: View {
     }
 
     private func status(_ statement: CardTerms.Statement, _ account: Account) -> String {
-        if let day = statement.paidOn { return statement.paid == statement.cents ? "bezahlt am \(short(day))" : "\(Money.format(statement.paid)) bezahlt am \(short(day))" }
-        if statement.isClosed, statement.cents <= 0 { return "nichts zu zahlen" }
-        guard let due = statement.period.due else { return statement.isClosed ? "noch keine Zahlung gefunden" : "bisher" }
-        if statement.isClosed, due < Day.calendar.startOfDay(for: .now) { return "war fällig am \(short(due)), keine Zahlung gefunden" }
-        let from = accounts.first { $0.uid == account.payFrom }.map { " von \($0.name)" } ?? ""
-        return "wird am \(short(due))\(from) abgebucht"
+        if let day = statement.paidOn { return statement.paid == statement.cents ? loc("bezahlt am \(short(day))") : loc("\(Money.format(statement.paid)) bezahlt am \(short(day))") }
+        if statement.isClosed, statement.cents <= 0 { return loc("nichts zu zahlen") }
+        guard let due = statement.period.due else { return statement.isClosed ? loc("noch keine Zahlung gefunden") : loc("bisher") }
+        if statement.isClosed, due < Day.calendar.startOfDay(for: .now) { return loc("war fällig am \(short(due)), keine Zahlung gefunden") }
+        let from = accounts.first { $0.uid == account.payFrom }.map { loc(" von \($0.name)") } ?? ""
+        return loc("wird am \(short(due))\(from) abgebucht")
     }
 
     private func short(_ date: Date) -> String { date.formatted(.dateTime.day().month(.abbreviated).locale(german)) }

@@ -28,6 +28,14 @@ struct BookingPeriodTests {
         #expect(Analysis.monthEnds([], opening: 100).isEmpty)
     }
 
+    @Test func aMonthTakesOverTheBalance() {
+        let months = Analysis.carries(entries, opening: 100, including: d("15.02.2027"))
+        // Minus 2.900 from December goes into January, where 900 come in.
+        #expect(months == [d("01.10.2026"): .init(before: 100, sum: 4000), d("01.12.2026"): .init(before: 4100, sum: -7000), d("01.01.2027"): .init(before: -2900, sum: 900), d("01.02.2027"): .init(before: -2000, sum: 0)])
+        #expect(months[d("01.12.2026")]?.after == months[d("01.01.2027")]?.before)
+        #expect(Analysis.carries(entries, opening: 100, including: d("20.12.2026")).count == 3)
+    }
+
     @Test func dayEnds() {
         let ends = Analysis.dayEnds(entries, opening: 100)
         #expect(ends == [d("10.10.2026"): 4100, d("05.12.2026"): -2900, d("20.01.2027"): -2000])

@@ -4,14 +4,14 @@ public enum PaperlessError: LocalizedError, Equatable {
     case address, insecure, token, moved, status(Int), unreadable, offline(String), refused(String)
     public var errorDescription: String? {
         switch self {
-        case .address: "Die Adresse ist nicht lesbar. Sie sieht etwa so aus: http://192.168.1.20:8000"
-        case .insecure: "Ohne https geht es nur im eigenen Netz, mit der IP-Adresse oder einem Namen auf .local. Sonst könnte jemand den API-Token mitlesen."
-        case .token: "Paperless lehnt den API-Token ab. Stimmt er, und darf der Benutzer Dokumente hinzufügen?"
-        case .moved: "Unter dieser Adresse leitet der Server weiter. Trage die endgültige Adresse ein, oft beginnt sie mit https://."
-        case .status(let code): "Paperless antwortet mit Fehler \(code)."
-        case .unreadable: "Unter dieser Adresse antwortet kein Paperless-ngx."
-        case .offline(let text): "Paperless ist nicht erreichbar: \(text)"
-        case .refused(let text): "Paperless hat das Dokument nicht angenommen: \(text)"
+        case .address: loc("Die Adresse ist nicht lesbar. Sie sieht etwa so aus: http://192.168.1.20:8000")
+        case .insecure: loc("Ohne https geht es nur im eigenen Netz, mit der IP-Adresse oder einem Namen auf .local. Sonst könnte jemand den API-Token mitlesen.")
+        case .token: loc("Paperless lehnt den API-Token ab. Stimmt er, und darf der Benutzer Dokumente hinzufügen?")
+        case .moved: loc("Unter dieser Adresse leitet der Server weiter. Trage die endgültige Adresse ein, oft beginnt sie mit https://.")
+        case .status(let code): loc("Paperless antwortet mit Fehler \(code).")
+        case .unreadable: loc("Unter dieser Adresse antwortet kein Paperless-ngx.")
+        case .offline(let text): loc("Paperless ist nicht erreichbar: \(text)")
+        case .refused(let text): loc("Paperless hat das Dokument nicht angenommen: \(text)")
         }
     }
 }
@@ -143,7 +143,7 @@ public struct Paperless: Codable, Equatable, Sendable {
         case "success": return .done
         case "failure", "failed", "revoked":
             if text.localizedCaseInsensitiveContains("duplicate") { return .duplicate }
-            throw PaperlessError.refused(((task["result"] as? String) ?? "Fehler beim Einlesen").prefix(200).description)
+            throw PaperlessError.refused(((task["result"] as? String) ?? loc("Fehler beim Einlesen")).prefix(200).description)
         default: return .working
         }
     }

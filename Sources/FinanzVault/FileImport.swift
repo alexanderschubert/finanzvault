@@ -12,6 +12,8 @@ struct ImportDraft {
     /// Fetched by PSD2: which account goes where, and the connection it came from.
     var targets: [Int: UUID] = [:]
     var session: String?
+    /// The place of each account in that connection, because accounts of another way are left out.
+    var slots: [Int] = []
 }
 
 /// What happens with one account from the file.
@@ -73,7 +75,7 @@ extension AppModel {
                 let read = await Self.read(files)
                 guard phase == .unlocked else { return }
                 if let backup = read.backup { sheet = .finanzView(FinanzViewDraft(name: files[0].name, backup: backup)) }
-                else if let file = read.file { sheet = .importing(ImportDraft(name: files.count == 1 ? files[0].name : "\(files.count) Dateien", file: file, account: target, targets: target.map { file.accounts.count == 1 ? [0: $0] : [:] } ?? [:])) }
+                else if let file = read.file { sheet = .importing(ImportDraft(name: files.count == 1 ? files[0].name : loc("\(files.count) Dateien"), file: file, account: target, targets: target.map { file.accounts.count == 1 ? [0: $0] : [:] } ?? [:])) }
                 else { message = read.problems.joined(separator: "\n") }
             }
         } catch { message = error.localizedDescription }
@@ -107,7 +109,7 @@ extension AppModel {
         var plans = file.accounts.enumerated().map { index, source in
             var plan = ImportPlan(id: index, source: source)
             let provider = Provider.find(in: source.name)?.name
-            plan.name = source.name.isEmpty ? (source.iban.isEmpty ? "Importiertes Konto" : "Konto \(source.iban.suffix(4))") : source.name
+            plan.name = source.name.isEmpty ? (source.iban.isEmpty ? loc("Importiertes Konto") : loc("Konto \(source.iban.suffix(4))")) : source.name
             plan.kind = Self.kind(source.name, provider)
             if let closing = source.closing { plan.balance = Money.plain(closing.cents) }
             let free = accounts.filter { !taken.contains($0.uid) && !$0.isPoints }
@@ -164,6 +166,7 @@ extension AppModel {
     func refresh(_ plans: inout [ImportPlan]) {
         // Two files for one account, such as one per year, may overlap.
         var added: [UUID: [BankMatch.Known]] = [:]
+        let both = Set(fetch(Account.self).filter { hasFinTS($0) && psd2Connection(for: $0) != nil }.map(\.uid))
         for i in plans.indices {
             let list = plans[i].bookings
             plans[i].filled = 0
@@ -171,7 +174,7 @@ extension AppModel {
             case .skip: plans[i].fresh = []
             case .new: plans[i].fresh = list
             case .existing(let id):
-                plans[i].fresh = BankMatch.fresh(list, known: knownBookings(of: id) + (added[id] ?? []))
+                plans[i].fresh = BankMatch.fresh(list, known: knownBookings(of: id) + (added[id] ?? []), fromTwoSources: both.contains(id))
                 plans[i].filled = missingDetails(of: id, in: list).count
                 added[id, default: []] += plans[i].fresh.map { .init(key: $0.key, date: $0.date, cents: $0.cents) }
             }
@@ -223,7 +226,7 @@ struct ImportSheet: View {
 
     var body: some View {
         let count = plans.reduce(0) { $0 + $1.fresh.count }, filled = plans.reduce(0) { $0 + $1.filled }, isSingle = plans.count == 1
-        FormSheet(title: "Umsätze importieren", confirm: count == 0 && filled > 0 ? "Angaben ergänzen" : "\(count.formatted()) importieren",
+        FormSheet(title: loc("Umsätze importieren"), confirm: count == 0 && filled > 0 ? loc("Angaben ergänzen") : loc("\(count.formatted()) importieren"),
                   valid: count + filled > 0 && plans.allSatisfy(\.isValid), action: save, width: 500) {
             Section {
                 LabeledContent(draft.isPage ? "Webseite" : draft.session != nil ? "Bank" : "Datei", value: draft.name)
@@ -241,7 +244,7 @@ struct ImportSheet: View {
                 Section {
                     Toggle("Kategorien aus der Datei übernehmen", isOn: $withCategories)
                 } footer: {
-                    Text(withCategories ? categoryText(names) : "Deine Regeln und Stichwörter ordnen die Umsätze zu.").foregroundStyle(.secondary)
+                    Text(withCategories ? categoryText(names) : loc("Deine Regeln und Stichwörter ordnen die Umsätze zu.")).foregroundStyle(.secondary)
                 }
             }
             Section {} footer: {
@@ -255,18 +258,18 @@ struct ImportSheet: View {
     private func categoryText(_ names: Set<String>) -> String {
         let tree = CategoryTree(known), here = Set(tree.ordered.map { tree.path(of: $0).lowercased() } + known.map { $0.name.lowercased() })
         let new = names.filter { !here.contains($0.lowercased()) && !ImportCategory.isTransfer($0) }.count
-        return "\(names.count) in der Datei, \(new == 0 ? "alle schon vorhanden" : "\(new) davon werden neu angelegt"). Umsätze ohne Kategorie ordnen deine Regeln zu."
+        return loc("\(names.count) in der Datei, \(new == 0 ? loc("alle schon vorhanden") : loc("\(new) davon werden neu angelegt")). Umsätze ohne Kategorie ordnen deine Regeln zu.")
     }
 
     private func save() {
         do {
             let touched = try model.take(plans, categories: withCategories)
-            if let session = draft.session { model.noteOpenBanking(session, plans) }
+            if let session = draft.session { model.noteOpenBanking(session, plans, slots: draft.slots) }
             model.clearFilters()
             model.search = ""
             if touched.count == 1 { model.place = .account(touched[0]) } else { model.place = .page(.overview) }
         } catch {
-            let text = "Import fehlgeschlagen: \(error.localizedDescription)"
+            let text = loc("Import fehlgeschlagen: \(error.localizedDescription)")
             Task {
                 // An alert cannot open while the sheet still closes.
                 try? await Task.sleep(for: .seconds(0.6))
@@ -295,7 +298,7 @@ private struct ImportAccountSection: View {
             if plan.target == .new {
                 Field("Name", text: $plan.name)
                 Picker("Art", selection: $plan.kind) { ForEach(AccountKind.allCases.filter { $0 != .payback }) { Text($0.title).tag($0) } }
-                Field("Kontostand danach in €", text: $plan.balance, prompt: Text("Summe der Umsätze"))
+                Field(loc("Kontostand danach in €"), text: $plan.balance, prompt: Text("Summe der Umsätze"))
                     .help("Der Kontostand nach dem letzten Umsatz in der Datei. Daraus wird der Anfangsbestand berechnet.")
             }
             if plan.target != .skip {
@@ -340,31 +343,31 @@ struct ImportGuide: View {
 
         var steps: [String] {
             switch self {
-            case .moneyMoney: ["Wähle in MoneyMoney links ein Konto.", "Wähle im Menü „Umsätze exportieren …“ und das Format CSV-Datei.", "Wiederhole das für jedes Konto."]
-            case .outbank: ["Öffne in Outbank die Konten.", "Klicke mit rechts auf ein Konto und wähle „Alle Umsätze exportieren“."]
-            case .banking4: ["Exportiere in Banking4 die Umsätze im SUPA-Format, als CSV oder JSON."]
-            case .starMoney: ["Öffne in StarMoney die Umsätze eines Kontos und wähle „Exportieren“.", "Nimm „Konfigurierbare CSV-Datei (UTF8)“ mit Semikolon als Trennzeichen und allen Spalten."]
-            case .finanzguru: ["Exportiere in Finanzguru deine Umsätze als Excel- oder CSV-Datei."]
-            case .other: ["Exportiere die Umsätze als CSV, Excel (.xlsx), MT940, camt, OFX oder QIF."]
+            case .moneyMoney: [loc("Wähle in MoneyMoney links ein Konto."), loc("Wähle im Menü „Umsätze exportieren …“ und das Format CSV-Datei."), loc("Wiederhole das für jedes Konto.")]
+            case .outbank: [loc("Öffne in Outbank die Konten."), loc("Klicke mit rechts auf ein Konto und wähle „Alle Umsätze exportieren“.")]
+            case .banking4: [loc("Exportiere in Banking4 die Umsätze im SUPA-Format, als CSV oder JSON.")]
+            case .starMoney: [loc("Öffne in StarMoney die Umsätze eines Kontos und wähle „Exportieren“."), loc("Nimm „Konfigurierbare CSV-Datei (UTF8)“ mit Semikolon als Trennzeichen und allen Spalten.")]
+            case .finanzguru: [loc("Exportiere in Finanzguru deine Umsätze als Excel- oder CSV-Datei.")]
+            case .other: [loc("Exportiere die Umsätze als CSV, Excel (.xlsx), MT940, camt, OFX oder QIF.")]
             }
         }
 
         var hint: String {
             switch self {
-            case .moneyMoney: "Kategorien kommen mit. Der Kontoname steht nicht in der Datei: Benenne sie wie das Konto, dann passt der Name. Du kannst alle Dateien auf einmal auswählen."
-            case .outbank: "Kategorien, Tags, Notizen und die IBAN kommen mit."
-            case .banking4: "Kategorien, Notizen und die Konten kommen mit."
-            case .starMoney: "Kategorien, Kommentare und die Kontonummer kommen mit."
-            case .finanzguru: "Alle Konten stehen in einer Datei, mit Kategorien, Tags, Umbuchungen und Kontoständen."
-            case .other: "FinanzVault erkennt das Format am Inhalt. Du kannst mehrere Dateien auf einmal auswählen."
+            case .moneyMoney: loc("Kategorien kommen mit. Der Kontoname steht nicht in der Datei: Benenne sie wie das Konto, dann passt der Name. Du kannst alle Dateien auf einmal auswählen.")
+            case .outbank: loc("Kategorien, Tags, Notizen und die IBAN kommen mit.")
+            case .banking4: loc("Kategorien, Notizen und die Konten kommen mit.")
+            case .starMoney: loc("Kategorien, Kommentare und die Kontonummer kommen mit.")
+            case .finanzguru: loc("Alle Konten stehen in einer Datei, mit Kategorien, Tags, Umbuchungen und Kontoständen.")
+            case .other: loc("FinanzVault erkennt das Format am Inhalt. Du kannst mehrere Dateien auf einmal auswählen.")
             }
         }
     }
 
     var body: some View {
-        FormSheet(title: "Aus anderer App importieren", confirm: "Dateien wählen …", valid: true, action: choose) {
+        FormSheet(title: loc("Aus anderer App importieren"), confirm: loc("Dateien wählen …"), valid: true, action: choose) {
             Section {
-                Picker("App", selection: $app) { ForEach(Source.allCases) { Text($0.rawValue).tag($0) } }
+                Picker("App", selection: $app) { ForEach(Source.allCases) { Text(loc(key: $0.rawValue)).tag($0) } }
             }
             Section {
                 ForEach(Array(app.steps.enumerated()), id: \.offset) { index, step in

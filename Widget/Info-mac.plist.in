@@ -4,6 +4,7 @@
 <key>CFBundleIdentifier</key><string>__ID__.widget</string>
 <key>FinanzVaultGroup</key><string>__TEAM__.__ID__</string>
 <key>CFBundleDevelopmentRegion</key><string>de</string>
+<key>CFBundleLocalizations</key><array><string>de</string><string>en</string></array>
 <key>CFBundleName</key><string>FinanzVaultWidget</string>
 <key>CFBundleDisplayName</key><string>__NAME__</string>
 <key>CFBundleExecutable</key><string>FinanzVaultWidget</string>

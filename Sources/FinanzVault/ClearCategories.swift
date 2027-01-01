@@ -25,24 +25,24 @@ private struct ClearsCategories: ViewModifier {
         let none = model.clearing == .all ? every.isEmpty : family.isEmpty
         content.confirmationDialog(model.clearing == .all ? "Alle Kategorien von allen Umsätzen entfernen?" : "„\(one?.name ?? "")“ von allen Umsätzen entfernen?",
                                    isPresented: .init(get: { model.clearing != nil }, set: { if !$0 { model.clearing = nil } }), titleVisibility: .visible) {
-            if !every.isEmpty { remove("Von \(count(every)) entfernen", every) }
-            if !own.isEmpty { remove(children.isEmpty ? "Von \(count(own)) entfernen" : "Nur „\(one?.name ?? "")“ von \(count(own))", own) }
-            if family.count > own.count { remove("Mit Unterkategorien von \(count(family))", family) }
+            if !every.isEmpty { remove(loc("Von \(count(every)) entfernen"), every) }
+            if !own.isEmpty { remove(children.isEmpty ? loc("Von \(count(own)) entfernen") : loc("Nur „\(one?.name ?? "")“ von \(count(own))"), own) }
+            if family.count > own.count { remove(loc("Mit Unterkategorien von \(count(family))"), family) }
         } message: {
-            Text(none ? "Kein Umsatz hat diese Kategorie." : "Die Umsätze bleiben erhalten und stehen danach unter „Ohne Kategorie“. Kategorien, Budgets und Regeln bleiben auch."
-                 + (model.clearing == .all ? " Umbuchungen zählen dann als Einnahmen und Ausgaben, bis du sie neu zuordnest." : "") + undoText)
+            Text(none ? loc("Kein Umsatz hat diese Kategorie.") : loc("Die Umsätze bleiben erhalten und stehen danach unter „Ohne Kategorie“. Kategorien, Budgets und Regeln bleiben auch.")
+                 + (model.clearing == .all ? loc(" Umbuchungen zählen dann als Einnahmen und Ausgaben, bis du sie neu zuordnest.") : "") + undoText)
         }
     }
 
     private var undoText: String {
         #if os(macOS)
-        " Mit ⌘Z machst du es rückgängig."
+        loc(" Mit ⌘Z machst du es rückgängig.")
         #else
-        " Das lässt sich hier nicht rückgängig machen."
+        loc(" Das lässt sich hier nicht rückgängig machen.")
         #endif
     }
 
-    private func count(_ ids: Set<UUID>) -> String { ids.count == 1 ? "einem Umsatz" : "\(ids.count.formatted(.number.locale(german))) Umsätzen" }
+    private func count(_ ids: Set<UUID>) -> String { ids.count == 1 ? loc("einem Umsatz") : loc("\(ids.count.formatted(.number.locale(german))) Umsätzen") }
 
     private func remove(_ title: String, _ ids: Set<UUID>) -> some View {
         Button(title, role: .destructive) { model.setCategory(ids, nil, undo: undo); model.clearing = nil }

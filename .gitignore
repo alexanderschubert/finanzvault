@@ -32,3 +32,5 @@ ios/export/
 /local.env
 # Das fertige Release im Ordner GitHub-Version
 /Fertig/
+# Logos von Firmen: nur für die eigene App, nie in den öffentlichen Quellcode
+/Logos/

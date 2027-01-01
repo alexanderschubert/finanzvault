@@ -6,20 +6,8 @@ import SwiftUI
 enum ViewChoice: String, CaseIterable, Identifiable {
     case list, bars, ring
     var id: String { rawValue }
-    var title: String { switch self { case .list: "Liste"; case .bars: "Balken"; case .ring: "Tortendiagramm" } }
+    var title: String { switch self { case .list: loc("Liste"); case .bars: loc("Balken"); case .ring: loc("Tortendiagramm") } }
     var symbol: String { switch self { case .list: "list.bullet"; case .bars: "chart.bar"; case .ring: "chart.pie" } }
-}
-
-extension AppModel {
-    var showsBookings: Bool { switch place { case .page(.bookings), .account, .category, .uncategorized: true; default: false } }
-
-    /// From another page this leads to the bookings, back to the account that was open before.
-    func open(_ view: ViewChoice) {
-        bookingsView = view
-        guard !showsBookings else { return }
-        let last = trail.last { if case .account = $0 { true } else { $0 == .page(.bookings) } }
-        if case .account(let id) = last, fetch(Account.self).contains(where: { $0.uid == id && !$0.isPoints }) { place = last } else { place = .page(.bookings) }
-    }
 }
 
 /// The same bookings as in the list, with the same filters and search.
@@ -54,18 +42,18 @@ struct BookingsCharts: View {
     @ViewBuilder private func bars(_ flow: [Entry]) -> some View {
         let months = Self.months(flow), picked = hovered.flatMap { day in months.last { $0.month <= day } }
         let income = picked?.income ?? months.reduce(0) { $0 + $1.income }, expense = picked?.expense ?? months.reduce(0) { $0 + $1.expense }
-        Card(title: picked.map { name($0.month) } ?? (months.count == 1 ? name(months[0].month) : "\(months.count) Monate"), name: "bars", area: "charts") {
+        Card(title: picked.map { name($0.month) } ?? (months.count == 1 ? name(months[0].month) : loc("\(months.count) Monate")), name: "bars", area: "charts") {
             if months.isEmpty { Text("Nichts zu zeigen.").foregroundStyle(.secondary) } else {
                 HStack(spacing: narrow ? Space.md : Space.xxl) {
-                    LegendValue(title: "Einnahmen", cents: income, color: Tone.incomeBar)
-                    LegendValue(title: "Ausgaben", cents: expense, color: Tone.expenseBar, flow: .out)
-                    LegendValue(title: "Übrig", cents: income - expense)
+                    LegendValue(title: loc("Einnahmen"), cents: income, color: Tone.incomeBar)
+                    LegendValue(title: loc("Ausgaben"), cents: expense, color: Tone.expenseBar, flow: .out)
+                    LegendValue(title: loc("Übrig"), cents: income - expense)
                 }
                 MonthBars(months: months, hovered: $hovered, height: 280)
             }
         }
         if months.count > 1 {
-            Card(title: "Monate", name: "months", area: "charts") {
+            Card(title: loc("Monate"), name: "months", area: "charts") {
                 ForEach(months.reversed()) { month in
                     if month.id != months.last?.id { Divider() }
                     Button { model.limits.period = .month(month.month); model.bookingsView = .list } label: {
@@ -88,7 +76,7 @@ struct BookingsCharts: View {
     @ViewBuilder private func ring(_ flow: [Entry]) -> some View {
         let spending = Self.spending(flow, inside: model.categoryID, ledger.tree), sorted = spending.sorted { ($0.value, $1.key?.uuidString ?? "") > ($1.value, $0.key?.uuidString ?? "") }
         let total = max(1, spending.values.reduce(0, +))
-        Card(title: "Ausgaben nach Kategorie", name: "ring", area: "charts") {
+        Card(title: loc("Ausgaben nach Kategorie"), name: "ring", area: "charts") {
             if sorted.isEmpty { Text("In diesen Umsätzen gibt es keine Ausgaben.").foregroundStyle(.secondary) } else {
                 Flex(vertical: .top, spacing: Space.xxl, lines: Space.xl) {
                     CategoryRing(spending: spending, categories: ledger.categories, size: 260, showsLegend: false)
@@ -99,7 +87,7 @@ struct BookingsCharts: View {
                             Button { open(id) } label: {
                                 HStack(spacing: Space.md) {
                                     CategoryTile(category: category)
-                                    Text(category?.name ?? "Ohne Kategorie").lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
+                                    Text(category?.name ?? loc("Ohne Kategorie")).lineLimit(1).frame(maxWidth: .infinity, alignment: .leading)
                                     Text((Double(cents) / Double(total)).formatted(.percent.precision(.fractionLength(0)).locale(german))).foregroundStyle(.secondary).monospacedDigit()
                                     Amount(cents: cents, flow: .plain).frame(width: Space.text(104), alignment: .trailing)
                                 }
@@ -140,13 +128,23 @@ struct PointsPage: View {
                 Card(title: account.name, name: "points", area: "points") {
                     Text((account.points ?? 0).formatted(.number.locale(german))).font(.display(32)).monospacedDigit()
                     Text(account.pointsDay.map { "Punkte, Stand \(Day.text($0))" } ?? "Punkte, noch nicht abgelesen").foregroundStyle(.secondary)
-                    Button("Punktestand ändern …", systemImage: "pencil") { model.sheet = .account(account.uid) }
+                    #if os(macOS)
+                    PaybackNews()
+                    #endif
                 }
-                Text(ThisDevice.isMac ? "Holst du American Express mit „Alles holen“ und zeigt die Seite deine PAYBACK-Punkte, trägt FinanzVault sie hier ein. Punkte zählen nicht zu deinem Vermögen."
-                     : "Der Mac liest die Punkte beim Abruf von American Express ab, hierher kommen sie über den Abgleich. Punkte zählen nicht zu deinem Vermögen.")
+                PointEntriesCard(account: account)
+                Text(ThisDevice.isMac ? "Auch der Abruf von American Express trägt die Punkte ein, wenn die Seite sie zeigt. Punkte zählen nicht zu deinem Vermögen."
+                     : "Der Mac liest die Punkte bei PAYBACK oder American Express ab, hierher kommen sie über den Abgleich. Punkte zählen nicht zu deinem Vermögen.")
                     .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }
             .padding(Space.margin).gridArea("points")
+        }
+        .toolbar {
+            #if os(macOS)
+            ToolbarItem { PaybackButton() }
+            ToolbarSpacer(.fixed)
+            #endif
+            ToolbarItem { Button("Punktestand ändern", systemImage: "pencil") { model.sheet = .account(account.uid) }.help("Punktestand und Konto von Hand ändern") }
         }
         .navigationTitle(account.name)
     }

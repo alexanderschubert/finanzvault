@@ -38,9 +38,9 @@ struct BalanceNote: View {
 
     static func reason(_ doubt: DoubtfulBookings.Doubt) -> String {
         let text = switch doubt.reason {
-        case .notAtBank: "\(Day.text(doubt.booking.date)), steht nicht in der Liste der Bank"
-        case .twin(let day): "\(Day.text(doubt.booking.date)), gleicher Betrag auch am \(Day.text(day))"
+        case .notAtBank: loc("\(Day.text(doubt.booking.date)), steht nicht in der Liste der Bank")
+        case .twin(let day): loc("\(Day.text(doubt.booking.date)), gleicher Betrag auch am \(Day.text(day))")
         }
-        return text + (doubt.solves ? ". Das erklärt den Unterschied genau." : "")
+        return text + (doubt.solves ? loc(". Das erklärt den Unterschied genau.") : "")
     }
 }

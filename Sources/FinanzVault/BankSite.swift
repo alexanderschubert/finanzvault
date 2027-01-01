@@ -7,10 +7,14 @@ import WebKit
 struct BankSite: Identifiable, Equatable {
     let url: URL, name: String, accounts: [UUID]
     var id: String { url.absoluteString }
+    /// Practice sites in tests have a postbox, too.
+    static var testsPostbox = false
+    /// Where a savings bank keeps statements and letters.
+    var postbox: URL? { Self.testsPostbox && url.host() == "127.0.0.1" ? url.appending(path: "postfach") : StatementPlan.postbox(of: url) }
 }
 
 /// The website of a bank in a window of FinanzVault. The person signs in there.
-/// The app types nothing there. It takes the files that the person downloads:
+/// The app types nothing there, except for a savings bank whose login the person stored (Postbox.swift). It takes the files that the person downloads:
 /// PDFs go on the shelf, bookings to the import. Only after a click on "Alles
 /// holen" or "Einzeln" it looks at the page (PageScan.swift).
 @Observable
@@ -43,6 +47,10 @@ final class BankBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloa
     @ObservationIgnored var summary = ""
     /// PAYBACK points seen while this window was open.
     @ObservationIgnored var lastPoints: Int?
+    /// The same for the credit at PayPal.
+    @ObservationIgnored var lastCredit: Int?
+    /// New lines of points since this window opened.
+    @ObservationIgnored var gathered = 0
     /// The balance of the card, seen in the same run.
     @ObservationIgnored var lastBalance: Int?
     /// Files with bookings, one window after the other.
@@ -51,8 +59,11 @@ final class BankBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloa
     var news = ""
     private(set) var taken = 0
     /// The statement of the last download, new or not.
-    @ObservationIgnored private(set) var arrived: UUID?
+    @ObservationIgnored var arrived: UUID?
     var problem: String?
+    /// While letters of a postbox are loaded: they are told apart from statements, and this is their row.
+    @ObservationIgnored var isPostbox = false
+    @ObservationIgnored var subject = ""
     /// nil: FinanzVault finds the account by the IBAN and the kind of document.
     var account: UUID?
     @ObservationIgnored private(set) weak var model: AppModel?
@@ -61,7 +72,7 @@ final class BankBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloa
 
     var top: WKWebView? { views.last }
 
-    init(site: BankSite, model: AppModel) {
+    init(site: BankSite, model: AppModel, start: URL? = nil) {
         self.site = site
         self.model = model
         super.init()
@@ -75,7 +86,7 @@ final class BankBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloa
         settings.defaultWebpagePreferences.preferredContentMode = .desktop
         #endif
         push(WKWebView(frame: .zero, configuration: settings))
-        top?.load(URLRequest(url: site.url))
+        top?.load(URLRequest(url: start ?? site.url))
     }
 
     static func forgetCookies() async { try? await WKWebsiteDataStore.remove(forIdentifier: storeID) }
@@ -137,7 +148,7 @@ final class BankBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloa
 
     func webView(_ view: WKWebView, decidePolicyFor action: WKNavigationAction) async -> WKNavigationActionPolicy {
         guard Self.isAllowed(action.request.url) else {
-            if action.targetFrame?.isMainFrame != false { problem = "FinanzVault öffnet nur gesicherte Seiten (https)." }
+            if action.targetFrame?.isMainFrame != false { problem = loc("FinanzVault öffnet nur gesicherte Seiten (https).") }
             return .cancel
         }
         return action.shouldPerformDownload ? .download : .allow
@@ -158,7 +169,7 @@ final class BankBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloa
         let error = error as NSError
         // Stopped, or it became a download.
         guard error.code != NSURLErrorCancelled, !(error.domain == "WebKitErrorDomain" && error.code == 102) else { return }
-        problem = "Die Seite lässt sich nicht laden: \(error.localizedDescription)"
+        problem = loc("Die Seite lässt sich nicht laden: \(error.localizedDescription)")
     }
 
     func webView(_ view: WKWebView, createWebViewWith settings: WKWebViewConfiguration, for action: WKNavigationAction, windowFeatures: WKWindowFeatures) -> WKWebView? {
@@ -181,7 +192,7 @@ final class BankBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloa
         guard let screen, !screen.isBeingDismissed else { return false }
         return await withCheckedContinuation { done in
             let box = UIAlertController(title: host, message: String(text.prefix(500)), preferredStyle: .alert)
-            if cancel { box.addAction(UIAlertAction(title: "Abbrechen", style: .cancel) { _ in done.resume(returning: false) }) }
+            if cancel { box.addAction(UIAlertAction(title: loc("Abbrechen"), style: .cancel) { _ in done.resume(returning: false) }) }
             box.addAction(UIAlertAction(title: "OK", style: .default) { _ in done.resume(returning: true) })
             screen.present(box, animated: true)
         }
@@ -191,7 +202,7 @@ final class BankBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloa
         let box = NSAlert()
         (box.messageText, box.informativeText) = (host, String(text.prefix(500)))
         box.addButton(withTitle: "OK")
-        if cancel { box.addButton(withTitle: "Abbrechen") }
+        if cancel { box.addButton(withTitle: loc("Abbrechen")) }
         return box.runModal() == .alertFirstButtonReturn
     }
     #endif
@@ -226,13 +237,17 @@ final class BankBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloa
         if views.count > 1, let top, top.url == nil || top.url?.absoluteString == "about:blank" { closeTop() }
         guard let model, model.phase == .unlocked, let data = try? Data(contentsOf: file, options: .mappedIfSafe), data.count < 200_000_000 else { return }
         let found = StatementFile.pdfs(in: data, name: file.lastPathComponent)
-        guard !found.isEmpty else { return read(data, file.lastPathComponent) }
-        let result = model.take(found, from: site.accounts, chosen: account)
+        guard !found.isEmpty else {
+            // The postbox only has letters. What is no PDF is no letter, and nobody waits for a window.
+            if !isPostbox { read(data, file.lastPathComponent) }
+            return
+        }
+        let result = model.take(found, from: site.accounts, chosen: account, letter: isPostbox ? subject : nil)
         let hashes = Set(found.map { StatementFile(info: StatementInfo(), pdf: $0.data).info.hash })
         arrived = model.statements.list.first { hashes.contains($0.hash) }?.id
         taken += result.new.count
-        news = result.new.isEmpty ? (found.count == 1 ? "Dieser Auszug war schon vorhanden." : "Alle \(found.count) Auszüge waren schon vorhanden.")
-            : result.new.count == 1 ? "Hinzugefügt: \(result.titles[0])" : "\(result.new.count) Auszüge hinzugefügt."
+        news = result.new.isEmpty ? (found.count == 1 ? loc("Dieser Auszug war schon vorhanden.") : loc("Alle \(found.count) Auszüge waren schon vorhanden."))
+            : result.new.count == 1 ? loc("Hinzugefügt: \(result.titles[0])") : loc("\(result.new.count) Auszüge hinzugefügt.")
     }
 
     /// Where bookings of this site most likely belong.
@@ -243,36 +258,47 @@ final class BankBrowser: NSObject, WKNavigationDelegate, WKUIDelegate, WKDownloa
 
     /// Not a PDF: maybe bookings as CSV or Excel.
     private func read(_ data: Data, _ name: String) {
-        news = "„\(name)“ wird gelesen …"
+        news = loc("„\(name)“ wird gelesen …")
         Task {
             let result = await AppModel.read([(name: name, data: data)])
             guard let model, model.phase == .unlocked, !views.isEmpty else { return }
-            guard let file = result.file, file.accounts.contains(where: { !$0.result.bookings.isEmpty }) else { news = "„\(name)“ ist kein PDF und keine Umsatzdatei. Die Datei wurde verworfen."; return }
+            guard let file = result.file, file.accounts.contains(where: { !$0.result.bookings.isEmpty }) else { news = loc("„\(name)“ ist kein PDF und keine Umsatzdatei. Die Datei wurde verworfen."); return }
             imports.append(ImportDraft(name: name, file: file, account: likely))
-            news = [summary, "Umsätze gefunden: „\(name)“"].filter { !$0.isEmpty }.joined(separator: " ")
+            news = [summary, loc("Umsätze gefunden: „\(name)“")].filter { !$0.isEmpty }.joined(separator: " ")
         }
     }
 
     func download(_ download: WKDownload, didFailWithError error: any Error, resumeData: Data?) {
         working -= 1
         if let file = files.removeValue(forKey: ObjectIdentifier(download)) { try? FileManager.default.removeItem(at: file.deletingLastPathComponent()) }
-        problem = "Der Download hat nicht geklappt: \(error.localizedDescription)"
+        problem = loc("Der Download hat nicht geklappt: \(error.localizedDescription)")
     }
 }
 
 extension AppModel {
     /// Puts downloaded PDFs on the shelf. `accounts` are those the site stands for.
-    func take(_ pdfs: [(name: String, data: Data)], from accounts: [UUID], chosen: UUID?) -> (new: Set<UUID>, titles: [String]) {
+    func take(_ pdfs: [(name: String, data: Data)], from accounts: [UUID], chosen: UUID?, letter: String? = nil) -> (new: Set<UUID>, titles: [String]) {
         openStatements()
         let own = fetch(Account.self), here = own.filter { accounts.contains($0.uid) }, known = own.map { (id: $0.uid, name: $0.name, iban: $0.iban) }
         var new: Set<UUID> = [], titles: [String] = []
         for (name, data) in pdfs {
             var info = StatementInfo()
-            StatementGuess.fill(&info, name: name, text: StatementBook.text(data), accounts: known)
+            let text = StatementBook.text(data)
+            StatementGuess.fill(&info, name: name, text: text, accounts: known)
+            if let letter {
+                let subject = StatementGuess.subject(letter)
+                if StatementGuess.isNotice(name: name, subject: subject, text: text) {
+                    (info.notice, info.subject, info.number, info.year, info.from) = (true, subject, nil, nil, nil)
+                    // The day in the postbox, not some day in the letter.
+                    if let day = letter.firstMatch(of: /\b(\d{1,2}\.\d{1,2}\.20\d{2})\b/).flatMap({ Day.parse(String($0.1)) }) { info.to = day }
+                }
+            }
             // A card statement names the giro account that pays it. So the kind of document counts more than the IBAN.
             let cards = here.filter { $0.kind == AccountKind.card.rawValue }
-            let isCard = name.lowercased().contains(/kreditkarte|abrechnung|statement/) || info.account == nil
+            let isCard = letter == nil ? name.lowercased().contains(/kreditkarte|abrechnung|statement/) || info.account == nil : (name + letter!).lowercased().contains(/kreditkarte|kartenabrechnung/)
             let target = own.first { $0.uid == chosen } ?? (isCard && cards.count == 1 ? cards[0] : nil) ?? own.first { $0.uid == info.account } ?? (here.count == 1 ? here[0] : nil)
+                // A letter without any number most likely belongs to the giro account.
+                ?? (info.isNotice ? { let giros = here.filter { $0.kind == AccountKind.giro.rawValue }; return giros.count == 1 ? giros[0] : nil }() : nil)
             (info.account, info.accountName) = (target?.uid, target?.name ?? "")
             let file = StatementFile(info: info, pdf: data)
             if (try? statements.add(file)) == true { new.insert(file.info.id); titles.append(file.info.title) }
@@ -319,7 +345,9 @@ extension AppModel {
     func getStatements(for account: UUID) {
         guard let plan = statements.plans[account] else { return }
         switch plan.source {
-        case .website: if let site = bankSites.first(where: { $0.accounts.contains(account) }) { sheet = .bankSite(site) }
+        case .website: 
+            guard let site = bankSites.first(where: { $0.accounts.contains(account) }) else { return }
+            if canSignIn(site) { sheet = nil; sidebar = .statements; fetchPostbox(site) } else { sheet = .bankSite(site) }
         case .bank:
             sheet = nil
             fetchStatements()
@@ -379,12 +407,28 @@ struct BankSiteSheet: View {
     var body: some View {
         page
             .interactiveDismissDisabled()
-            .onAppear { if browser == nil { browser = BankBrowser(site: site, model: model) } }
+            .onAppear {
+                guard browser == nil else { return }
+                #if os(macOS)
+                // Goes on where the visit in the background stopped.
+                if let run = model.postbox, run.site == site, !run.browser.views.isEmpty { browser = run.browser; return }
+                #endif
+                browser = BankBrowser(site: site, model: model)
+            }
+            #if os(macOS)
+            .task(id: browser == nil) { if site.isPayback { await browser?.watchPayback() } }
+            #endif
+            .task(id: browser == nil) { if site.isRead { await browser?.watchCredit() } }
             // Only while something is read or loaded, not while the person signs in.
             .onChange(of: browser.map { $0.loop != nil || $0.working > 0 } ?? false) { _, busy in
                 model.fetching = busy ? browser?.account.map { [$0] } ?? Set(site.accounts) : []
             }
-            .onDisappear { browser?.end(); model.fetching = [] }
+            .onDisappear {
+                browser?.end(); model.fetching = []
+                #if os(macOS)
+                if model.postbox?.browser === browser { model.postbox = nil }
+                #endif
+            }
             .sheet(item: .init(get: { browser?.imports.first.map(ActiveSheet.importing) }, set: { if $0 == nil, browser?.imports.isEmpty == false { browser?.imports.removeFirst() } })) {
                 SheetView(sheet: $0).environment(model).themed()
             }
@@ -411,12 +455,12 @@ struct BankSiteSheet: View {
             .toolbar {
                 if let browser {
                     ToolbarItemGroup(placement: .topBarLeading) {
-                        Button("Zurück", systemImage: "chevron.left") { browser.top?.goBack() }.disabled(!browser.canGoBack)
+                        Button(loc("Zurück"), systemImage: "chevron.left") { browser.top?.goBack() }.disabled(!browser.canGoBack)
                         more(browser)
                     }
                     ToolbarItem(placement: .principal) { address(browser) }
                 }
-                ToolbarItem(placement: .confirmationAction) { Button("Fertig") { model.markLooked(site.accounts); dismiss() } }
+                ToolbarItem(placement: .confirmationAction) { Button(loc("Fertig")) { model.markLooked(site.accounts); dismiss() } }
             }
         }
         .presentationSizing(.page)
@@ -426,15 +470,15 @@ struct BankSiteSheet: View {
 
     private func more(_ browser: BankBrowser) -> some View {
         @Bindable var browser = browser
-        return Menu("Weiteres", systemImage: "ellipsis") {
-            Button("Vor", systemImage: "chevron.right") { browser.top?.goForward() }.disabled(!browser.canGoForward)
-            Button("Neu laden", systemImage: "arrow.clockwise") { browser.top?.reload() }
-            if browser.views.count > 1 { Button("Fenster der Seite schließen", systemImage: "xmark") { browser.closeTop() } }
-            Toggle("Seite für kleine Bildschirme", systemImage: "iphone", isOn: $browser.isSmall)
-            Section("Einzeln") { single(browser) }.disabled(browser.isLoading || browser.working > 0 || browser.loop != nil)
+        return Menu(loc("Weiteres"), systemImage: "ellipsis") {
+            Button(loc("Vor"), systemImage: "chevron.right") { browser.top?.goForward() }.disabled(!browser.canGoForward)
+            Button(loc("Neu laden"), systemImage: "arrow.clockwise") { browser.top?.reload() }
+            if browser.views.count > 1 { Button(loc("Fenster der Seite schließen"), systemImage: "xmark") { browser.closeTop() } }
+            Toggle(loc("Seite für kleine Bildschirme"), systemImage: "iphone", isOn: $browser.isSmall)
+            Section(loc("Einzeln")) { single(browser) }.disabled(browser.isLoading || browser.working > 0 || browser.loop != nil)
             if site.accounts.count > 1 { picker(browser).pickerStyle(.menu) }
             if browser.loop == nil, let report = browser.report {
-                Button("Diagnose kopieren", systemImage: "doc.on.doc") {
+                Button(loc("Diagnose kopieren"), systemImage: "doc.on.doc") {
                     // For this device only, and not for long.
                     UIPasteboard.general.setItems([["public.utf8-plain-text": report]], options: [.localOnly: true, .expirationDate: Date.now.addingTimeInterval(600)])
                     browser.news = Self.copied
@@ -446,9 +490,9 @@ struct BankSiteSheet: View {
     private func foot(_ browser: BankBrowser) -> some View {
         HStack(spacing: Space.md) {
             if browser.working > 0 || browser.loop != nil { ProgressView().controlSize(.small) } else if browser.taken > 0 { Image(systemName: "checkmark.circle.fill").foregroundStyle(Tone.incomeBar) }
-            Text(browser.news.isEmpty ? "Melde dich an und tippe dann auf „Alles holen“." : browser.news)
+            Text(browser.news.isEmpty ? loc("Melde dich an und tippe dann auf „Alles holen“.") : browser.news)
                 .font(.app(.callout)).foregroundStyle(browser.news.isEmpty ? .secondary : .primary).lineLimit(4).frame(maxWidth: .infinity, alignment: .leading)
-            if browser.loop != nil { Button("Anhalten") { browser.stopAll() }.buttonStyle(.bordered) } else { all(browser).buttonStyle(.borderedProminent) }
+            if browser.loop != nil { Button(loc("Anhalten")) { browser.stopAll() }.buttonStyle(.bordered) } else { all(browser).buttonStyle(.borderedProminent) }
         }
         .padding(.horizontal, Space.lg).padding(.vertical, Space.md)
         .background(.bar)
@@ -473,7 +517,7 @@ struct BankSiteSheet: View {
     }
     #endif
 
-    private static let copied = "Kopiert: nur Aufbau und Knöpfe der Seite, ohne Ziffern, Namen und Beträge."
+    private static let copied = loc("Kopiert: nur Aufbau und Knöpfe der Seite, ohne Ziffern, Namen und Beträge.")
 
     /// The real address, so nobody types a password on a wrong page.
     private func address(_ browser: BankBrowser) -> some View {
@@ -489,13 +533,22 @@ struct BankSiteSheet: View {
         Button("Umsätze dieser Seite laden") { Task { await browser.scan(.bookings) } }.help("Auf der offenen Seite die Umsätze als CSV oder Excel laden und importieren")
         Button("Umsätze von der Seite ablesen") { browser.readList() }.help("Für Seiten ohne CSV: liest Datum, Name und Betrag aus der Liste. Du prüfst sie vor dem Import")
         if browser.balanceAccount != nil { Button("Kontostand ablesen") { Task { await browser.readBalance(tells: true) } }.help("Übernimmt den Kontostand der Karte, wenn er auf der offenen Seite steht") }
+        if browser.creditAccount != nil { Button("Guthaben ablesen") { Task { await browser.readCredit(tells: true) } }.help("Übernimmt das Guthaben, wenn es auf der offenen Seite steht") }
         if browser.pointsAccount != nil { Button("PAYBACK-Punkte ablesen") { Task { await browser.readPoints(tells: true) } }.help("Liest den Punktestand, wenn er auf der offenen Seite steht") }
         Button("Auszüge dieser Seite laden …") { Task { await browser.scan() } }.help("Auszüge auf der offenen Seite suchen und nacheinander laden")
     }
 
     private func all(_ browser: BankBrowser) -> some View {
-        Button("Alles holen") { if site.isRead { browser.fetchByReading() } else { browser.fetchEverything(bookings: wantsBookings) } }.disabled(browser.isLoading || browser.working > 0)
-            .help(site.isRead ? "Nach deiner Anmeldung: liest deine Umsätze von der Seite" : "Nach deiner Anmeldung: sucht die Kontoauszüge\(wantsBookings ? " und Umsätze" : "") selbst und lädt, was neu ist")
+        Button("Alles holen") {
+            #if os(macOS)
+            if site.postbox != nil, !wantsBookings {
+                guard browser.loop == nil else { return }
+                browser.loop = Task { _ = await browser.fetchPostbox { browser.news = $0 }; browser.loop = nil }
+                return
+            }
+            #endif
+            if site.isRead { browser.fetchByReading() } else { browser.fetchEverything(bookings: wantsBookings) } }.disabled(browser.isLoading || browser.working > 0)
+            .help(site.isRead ? "Nach deiner Anmeldung: liest deine Umsätze von der Seite" : "Nach deiner Anmeldung: sucht die Kontoauszüge\(wantsBookings ? loc(" und Umsätze") : "") selbst und lädt, was neu ist")
     }
 
     private func picker(_ browser: BankBrowser) -> some View {
@@ -530,22 +583,24 @@ struct BankSiteSheet: View {
     private func footer(_ browser: BankBrowser) -> some View {
         HStack(spacing: Space.md) {
             if browser.working > 0 { ProgressView().controlSize(.small) } else if browser.taken > 0 { Image(systemName: "checkmark.circle.fill").foregroundStyle(Tone.incomeBar) }
-            Text(browser.news.isEmpty ? "Melde dich an und klicke dann auf „Alles holen“. Du kannst Dateien auch selbst anklicken." : browser.news)
+            Text(browser.news.isEmpty ? site.isPayback ? loc("Melde dich an und bleib auf Wunsch angemeldet. Punktestand und Umsätze liest FinanzVault dann von selbst. Siehst du sie noch nicht, öffne „Punktekonto“.") : loc("Melde dich an und klicke dann auf „Alles holen“. Du kannst Dateien auch selbst anklicken.") : browser.news)
                 .font(.app(.callout)).foregroundStyle(browser.news.isEmpty ? .secondary : .primary).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
             if browser.loop == nil, let report = browser.report {
                 Button("Diagnose kopieren") {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(report, forType: .string)
-                    browser.news = Self.copied
+                    browser.news = site.isPayback ? loc("Kopiert, alle Ziffern sind ausgeblendet. Prüfe vor dem Senden, ob dein Name darin steht.") : Self.copied
                 }
                 .help("Beschreibt die Knöpfe dieser Seite, damit sich der Fehler finden lässt")
             }
-            if browser.loop != nil { Button("Anhalten") { browser.stopAll() } } else {
+            if site.isPayback, browser.loop == nil {
+                Button("Alle Umsätze laden") { browser.gatherPoints() }.disabled(browser.isLoading).help("Blättert die offene Liste bis zum Ende durch und übernimmt die Punkte-Umsätze")
+            } else if browser.loop != nil { Button("Anhalten") { browser.stopAll() } } else {
                 Menu("Einzeln") { single(browser) }
                 .fixedSize().disabled(browser.isLoading || browser.working > 0)
                 all(browser)
             }
-            picker(browser).labelsHidden().fixedSize().help("In welches Konto die nächsten Auszüge kommen")
+            if !site.isPayback { picker(browser).labelsHidden().fixedSize().help("In welches Konto die nächsten Auszüge kommen") }
             Button("Fertig") { model.markLooked(site.accounts); dismiss() }.buttonStyle(.borderedProminent)
         }
         .padding(.horizontal, Space.lg).padding(.vertical, Space.md)
@@ -568,8 +623,8 @@ private struct PageDocumentsSheet: View {
             Form { rows }
                 .navigationTitle(title).navigationBarTitleDisplayMode(.inline)
                 .toolbar {
-                    ToolbarItem(placement: .cancellationAction) { Button("Abbrechen", role: .cancel) { dismiss() } }
-                    if wish == .statements { ToolbarItem(placement: .confirmationAction) { Button("\(chosen.count) laden") { dismiss(); load(chosen) }.disabled(chosen.isEmpty) } }
+                    ToolbarItem(placement: .cancellationAction) { Button(loc("Abbrechen"), role: .cancel) { dismiss() } }
+                    if wish == .statements { ToolbarItem(placement: .confirmationAction) { Button(loc("\(chosen.count) laden")) { dismiss(); load(chosen) }.disabled(chosen.isEmpty) } }
                 }
         }
         #else
@@ -590,7 +645,7 @@ private struct PageDocumentsSheet: View {
         #endif
     }
 
-    private var title: String { wish == .bookings ? "Welcher Knopf lädt die Umsätze?" : documents.count == 1 ? "1 Dokument gefunden" : "\(documents.count) Dokumente gefunden" }
+    private var title: String { wish == .bookings ? loc("Welcher Knopf lädt die Umsätze?") : documents.count == 1 ? loc("1 Dokument gefunden") : loc("\(documents.count) Dokumente gefunden") }
 
     private var rows: some View {
         Section {
@@ -606,78 +661,3 @@ private struct PageDocumentsSheet: View {
         }
     }
 }
-
-#if os(macOS)
-/// Every account with its switch, its source, and how often to look.
-struct StatementPlansSheet: View {
-    @Environment(AppModel.self) private var model
-    @Environment(\.dismiss) private var dismiss
-    @Query(sort: \Account.createdAt) private var accounts: [Account]
-    @State private var search = ""
-    @State private var hasForgotten = false
-
-    var body: some View {
-        VStack(alignment: .leading, spacing: 0) {
-            VStack(alignment: .leading, spacing: Space.sm) {
-                Text("Einstellungen für Kontoauszüge").font(.app(.title2).weight(.semibold))
-                if accounts.count > 5 { TextField("Konto suchen", text: $search).textFieldStyle(.roundedBorder).frame(width: Space.text(240)) }
-            }
-            .padding([.top, .horizontal], Space.margin)
-            Form {
-                ForEach(accounts.filter { $0.kind != AccountKind.cash.rawValue && !$0.isPoints && (search.isEmpty || "\($0.name) \($0.bank)".localizedStandardContains(search)) }) { row($0) }
-                Section {
-                    LabeledContent("Anmeldung bei den Webseiten") {
-                        Button(hasForgotten ? "Gelöscht" : "Cookies löschen") { Task { await BankBrowser.forgetCookies(); TakenStatements.forget(); hasForgotten = true } }.disabled(hasForgotten)
-                    }
-                } footer: {
-                    Text("Du meldest dich auf der Seite deiner Bank immer selbst an. FinanzVault speichert kein Passwort. Die Seite liest und bedient es nur, nachdem du auf „Alles holen“ oder „Einzeln“ klickst. Cookies bleiben auf diesem Mac, damit deine Bank ihn wiedererkennt.")
-                        .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-                }
-            }
-            .formStyle(.grouped).fitsContent(max: 560)
-            HStack { Spacer(); Button("Schließen") { dismiss() }.keyboardShortcut(.defaultAction) }.padding([.bottom, .horizontal], Space.margin)
-        }
-        .frame(width: Space.text(560))
-        .noInitialFocus()
-    }
-
-    private func row(_ account: Account) -> some View {
-        let plan = Binding(get: { model.statements.plans[account.uid] ?? fresh(account) }, set: { model.statements.plans[account.uid] = $0 })
-        return Section {
-            Toggle(isOn: plan.isOn) {
-                HStack(spacing: Space.sm) {
-                    AccountIcon(account: account)
-                    Text(account.name).fontWeight(.semibold)
-                    Text(account.bank).foregroundStyle(.secondary).lineLimit(1)
-                }
-            }
-            if plan.wrappedValue.isOn {
-                Picker("Abruf von", selection: plan.source) { ForEach(StatementPlan.Source.allCases, id: \.self) { Text($0.title).tag($0) } }
-                if plan.wrappedValue.source == .website {
-                    TextField("Adresse", text: plan.address, prompt: Text("https://www.deine-bank.de"))
-                    if !plan.wrappedValue.address.isEmpty, plan.wrappedValue.url == nil {
-                        Label("Das ist keine gesicherte Adresse (https).", systemImage: "exclamationmark.triangle").foregroundStyle(Tone.warning)
-                    }
-                }
-                if plan.wrappedValue.source == .downloads {
-                    Text("FinanzVault erkennt neue Auszüge in deinen Downloads von selbst.").foregroundStyle(.secondary)
-                } else {
-                    Picker("Erinnern", selection: plan.rhythm) { ForEach(StatementPlan.Rhythm.allCases, id: \.self) { Text($0.title).tag($0) } }
-                    LabeledContent(plan.wrappedValue.looked.map { "Zuletzt \(Day.text($0))" } ?? "Noch nie abgerufen") {
-                        Button("Jetzt abrufen") { model.getStatements(for: account.uid) }.disabled(plan.wrappedValue.source == .website && plan.wrappedValue.url == nil)
-                    }
-                }
-            }
-        }
-        .onChange(of: plan.wrappedValue.isOn && plan.wrappedValue.source == .downloads) { _, on in if on { model.statements.watches = true; model.lookForStatements() } }
-    }
-
-    /// The same bank was entered before, or is one of the few known ones.
-    private func fresh(_ account: Account) -> StatementPlan {
-        var plan = StatementPlan()
-        let twin = accounts.first { $0.uid != account.uid && !account.bank.isEmpty && $0.bank == account.bank && model.statements.plans[$0.uid]?.url != nil }
-        plan.address = twin.flatMap { model.statements.plans[$0.uid]?.address } ?? StatementPlan.suggestion(for: "\(account.bank) \(account.name)")
-        return plan
-    }
-}
-#endif

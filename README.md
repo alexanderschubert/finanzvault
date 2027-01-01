@@ -4,13 +4,14 @@
 
 # FinanzVault
 
+[![Aktuelle Version](https://img.shields.io/github/v/release/alexanderschubert/finanzvault?style=for-the-badge&label=Aktuelle%20Version&color=0b7155)](https://github.com/alexanderschubert/finanzvault/releases/latest)
+
 **Alle Konten in einer App, die nur du öffnen kannst.**
 
 Native App für Mac, iPhone und iPad: Umsätze, Monatsplan, Kredite, Verträge und Kontoauszüge.<br>
 Verschlüsselt auf deinen Geräten, ohne Server, ohne Benutzerkonto, ohne Abo.
 
 [![Tests](https://github.com/alexanderschubert/finanzvault/actions/workflows/tests.yml/badge.svg?branch=main)](https://github.com/alexanderschubert/finanzvault/actions/workflows/tests.yml)
-[![Version](https://img.shields.io/github/v/release/alexanderschubert/finanzvault?label=Version&color=0b7155)](https://github.com/alexanderschubert/finanzvault/releases/latest)
 [![Lizenz: GPLv3](https://img.shields.io/badge/Lizenz-GPLv3-0b7155.svg)](LICENSE)
 
 ### [⬇︎ Für Mac laden](https://github.com/alexanderschubert/finanzvault/releases/latest/download/FinanzVault.dmg)
@@ -47,7 +48,7 @@ FinanzVault ist ein privates Open-Source-Projekt. Es gibt keinen gemeinsamen Zug
 | --- | --- |
 | **FinTS** (Sparkassen und viele Banken) | eine eigene FinTS-Registrierungsnummer der Deutschen Kreditwirtschaft ([fints.org](https://www.fints.org)) und deine Zugangsdaten zum Online-Banking |
 | **PSD2** (weitere Banken) | eine eigene Anwendung bei [Enable Banking](https://enablebanking.com) mit ID und Schlüssel (.pem) |
-| **PayPal, American Express** | nur deine Anmeldung auf der Webseite, die sich in der App öffnet |
+| **PayPal, American Express, PAYBACK** | nur deine Anmeldung auf der Webseite, die sich in der App öffnet |
 | **Ohne Zugang** | Import per Datei (CSV, Excel, camt, MT940, OFX, QIF) oder Eingabe von Hand |
 
 Schritt für Schritt steht es in **[Bank verbinden](docs/bank-verbinden.md)**.
@@ -62,6 +63,9 @@ Trage Registrierungsnummern, Schlüssel und Zugangsdaten nur in der App ein, nie
 - **Verträge und Abos:** aus den Umsätzen erkannt, mit Laufzeit und Kündigungsfrist
 - **Überweisungen** per FinTS: normal, Echtzeit, Termin, Dauerauftrag, mit Prüfung des Empfängers
 - **Kontoauszüge** verschlüsselt ablegen und an das eigene Paperless-ngx senden
+- **Mitteilungen und Auszüge** aus dem elektronischen Postfach der Sparkassen (Mac)
+- **PAYBACK:** Punktestand und Punkte-Umsätze neben deinen Konten
+- **Deutsch oder Englisch**, wählbar in den Einstellungen
 - **Abgleich** zwischen Mac, iPhone und iPad über das eigene iCloud Drive
 - **Widgets** und Kontostände in der Menüleiste
 
@@ -82,7 +86,7 @@ Trage Registrierungsnummern, Schlüssel und Zugangsdaten nur in der App ein, nie
 - Bankzugänge liegen im Schlüsselbund. Sie werden nur abgeglichen, wenn du es einschaltest, und nie mit PIN.
 - Der Abruf liest nur. Eine Überweisung geht nur nach deiner Bestätigung und mit der Freigabe deiner Bank raus. Ist unklar, ob sie ankam, wird sie nicht von selbst noch einmal gesendet.
 
-**Stand der Erprobung:** Die automatischen Prüfungen laufen gegen eine nachgebaute Bank und nachgebaute Webseiten. PSD2 wurde noch nicht mit dem echten Dienst erprobt. Die Nutzung geschieht auf eigene Verantwortung, siehe [LICENSE](LICENSE). Mehr dazu und der Weg, eine Lücke vertraulich zu melden, steht in [SECURITY.md](SECURITY.md).
+**Stand der Erprobung:** Die automatischen Prüfungen laufen gegen eine nachgebaute Bank und nachgebaute Webseiten. PSD2, PAYBACK und das elektronische Postfach der Sparkassen sind bisher kaum im echten Betrieb erprobt. Die Nutzung geschieht auf eigene Verantwortung, siehe [LICENSE](LICENSE). Mehr dazu und der Weg, eine Lücke vertraulich zu melden, steht in [SECURITY.md](SECURITY.md).
 
 ## Selbst bauen
 
@@ -131,9 +135,9 @@ Entwickelt wird auf `dev`, `main` ist der freigegebene Stand, siehe [Entwicklung
 FinanzVault ist ein privates, kostenloses Werkzeug für die eigenen Konten. Es ist weder ein Zahlungsauslösedienst noch ein Kontoinformationsdienst nach dem Zahlungsdiensteaufsichtsgesetz (ZAG) und der Richtlinie (EU) 2015/2366 (PSD2) und wird auch nicht als solcher angeboten.
 
 - **Deine Geräte, deine Zugänge:** Die App läuft nur bei dir und nutzt deine eigenen Zugangsdaten, deine FinTS-Registrierungsnummer und deine PSD2-Anwendung. Ich betreibe keinen Server und bekomme keine Konto-, Umsatz- oder Zugangsdaten.
-- **Wohin Daten gehen:** Bei FinTS spricht dein Gerät direkt mit deiner Bank, bei PayPal und American Express mit deren Webseite. Bei PSD2 läuft der Abruf über den Dienst Enable Banking, mit dem du selbst den Zugang einrichtest. Der Abgleich nutzt nur dein eigenes iCloud Drive, die Dateien darin sind verschlüsselt.
+- **Wohin Daten gehen:** Bei FinTS spricht dein Gerät direkt mit deiner Bank, bei PayPal, American Express und PAYBACK mit deren Webseite. Bei PSD2 läuft der Abruf über den Dienst Enable Banking, mit dem du selbst den Zugang einrichtest. Der Abgleich nutzt nur dein eigenes iCloud Drive, die Dateien darin sind verschlüsselt.
 - **Überweisungen:** Prüfe Empfänger, IBAN und Betrag vor jeder Freigabe selbst. Verbindlich ist immer, was deine Bank anzeigt und ausführt.
-- **Webseiten auslesen:** Der Abruf von PayPal, American Express und Bankportalen ist keine offizielle Schnittstelle. Er kann jederzeit ausfallen und gegen Nutzungsbedingungen des Anbieters verstoßen. Prüfe das, bevor du ihn nutzt.
+- **Webseiten auslesen:** Der Abruf von PayPal, American Express, PAYBACK und Bankportalen ist keine offizielle Schnittstelle. Er kann jederzeit ausfallen und gegen Nutzungsbedingungen des Anbieters verstoßen. Prüfe das, bevor du ihn nutzt.
 - **Nur für dich:** Wer FinanzVault für fremde Konten oder als Dienst für andere betreibt, braucht dafür möglicherweise eine Erlaubnis der BaFin. Dafür ist die App nicht gedacht.
 - **Keine Beratung:** Auswertungen, Kreditrechner und Kündigungsfristen sind Rechenhilfen ohne Gewähr und ersetzen keine Finanz-, Steuer- oder Rechtsberatung.
 - **Keine Gewährleistung:** Du nutzt FinanzVault auf eigene Verantwortung, im Umfang der [GPLv3](LICENSE).
@@ -141,6 +145,6 @@ FinanzVault ist ein privates, kostenloses Werkzeug für die eigenen Konten. Es i
 
 ## Lizenz
 
-Copyright © 2026 Alexander Schubert. FinanzVault ist freie Software unter der [GNU General Public License, Version 3](LICENSE) (GPLv3): Du darfst sie nutzen, ändern und weitergeben. Gibst du sie oder eine geänderte Fassung weiter, muss der Quellcode unter derselben Lizenz dabei sein. Es gibt keine Gewährleistung.
+Copyright © 2026–2027 Alexander Schubert. FinanzVault ist freie Software unter der [GNU General Public License, Version 3](LICENSE) (GPLv3): Du darfst sie nutzen, ändern und weitergeben. Gibst du sie oder eine geänderte Fassung weiter, muss der Quellcode unter derselben Lizenz dabei sein. Es gibt keine Gewährleistung.
 
 Version 4.3 und der Quellcode dazu sind noch unter der MIT-Lizenz erschienen. Fremde Bestandteile stehen in [THIRD_PARTY.md](THIRD_PARTY.md).

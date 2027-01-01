@@ -38,7 +38,8 @@ enum PageScan {
       }
       const words = el => clean([el.innerText, el.value, el.title, el.getAttribute("aria-label"), el.getAttribute("download"),
         ...[...el.querySelectorAll("img, svg, i, span, use")].flatMap(x => [x.getAttribute("alt"), x.getAttribute("title"), x.getAttribute("aria-label"), typeof x.className === "string" ? x.className : "", x.getAttribute("href"), x.getAttribute("xlink:href")])].join(" "));
-      const said = el => clean([el.innerText, el.value, el.title, el.getAttribute("aria-label")].join(" "));
+      // Savings banks say the same word as text and as title.
+      const said = el => [...new Set([el.innerText, el.value, el.title, el.getAttribute("aria-label")].map(clean).filter(Boolean))].join(" ");
       const inMenu = el => !!el.closest("nav, aside, header, footer, [role=navigation], [role=tablist], [role=menubar], [role=banner]") || el.getAttribute("role") === "tab" || el.hasAttribute("aria-current");
     """
 
@@ -202,6 +203,14 @@ enum PageScan {
     })()
     """
 
+    /// Short pieces of the page that name the credit, for `PageCredit` to read.
+    static let credits = """
+    (() => {
+    \(tools)
+      return all(document, "*").filter(el => !/^(SCRIPT|STYLE|NOSCRIPT)$/.test(el.tagName) && /guthaben|balance|verfügbar|available/i.test(el.textContent) && seen(el)).map(el => clean(el.innerText)).filter(t => t.length < 160 && /\\d,\\d{2}/.test(t)).slice(0, 120);
+    })()
+    """
+
     /// A window that stays open after the file came would cover the next row.
     static let close = """
     (() => {
@@ -300,7 +309,7 @@ extension BankBrowser {
         guard let id = pointsAccount, let page = top else { return nil }
         let texts = (try? await page.evaluateJavaScript(PageScan.points, in: nil, contentWorld: PageScan.world) as? [String]) ?? []
         guard let points = PaybackPoints.read(texts), let model, model.phase == .unlocked, let card = model.fetch(Account.self).first(where: { $0.uid == id }) else {
-            if tells { news = "Auf dieser Seite finde ich keinen PAYBACK-Punktestand." }
+            if tells { news = loc("Auf dieser Seite finde ich keinen PAYBACK-Punktestand.") }
             // Seen on a page before, in the same run.
             return tells ? nil : lastPoints
         }
@@ -309,7 +318,7 @@ extension BankBrowser {
         (target.points, target.pointsDay, lastPoints) = (points, .now, points)
         if target !== card { (card.points, card.pointsDay) = (nil, nil) }
         model.save()
-        if tells { news = "\(points.formatted(.number.locale(german))) PAYBACK-Punkte in „\(target.name)“ gespeichert." }
+        if tells { news = loc("\(points.formatted(.number.locale(german))) PAYBACK-Punkte in „\(target.name)“ gespeichert.") }
         return points
     }
 
@@ -325,13 +334,13 @@ extension BankBrowser {
         guard let id = balanceAccount, let page = top else { return nil }
         let texts = (try? await page.evaluateJavaScript(PageScan.balances, in: nil, contentWorld: PageScan.world) as? [String]) ?? []
         guard let cents = PageBalance.read(texts), let model, model.phase == .unlocked, let card = model.fetch(Account.self).first(where: { $0.uid == id }) else {
-            if tells { news = "Auf dieser Seite finde ich keinen eindeutigen Kontostand. Du kannst ihn unter „Konto bearbeiten“ selbst eintragen." }
+            if tells { news = loc("Auf dieser Seite finde ich keinen eindeutigen Kontostand. Du kannst ihn unter „Konto bearbeiten“ selbst eintragen.") }
             return tells ? nil : lastBalance
         }
         model.setBankBalance(cents, of: id)
         model.save()
         lastBalance = cents
-        if tells { news = "Kontostand \(Money.format(cents)) in „\(card.name)“ übernommen." }
+        if tells { news = loc("Kontostand \(Money.format(cents)) in „\(card.name)“ übernommen.") }
         return cents
     }
 
@@ -360,10 +369,10 @@ extension BankBrowser {
         self.wish = wish
         switch wish {
         case .statements:
-            if list.isEmpty { news = "Auf dieser Seite finde ich keine Auszüge. Öffne zuerst die Liste in deinem Postfach oder lade sie einzeln." } else { found = list }
+            if list.isEmpty { news = loc("Auf dieser Seite finde ich keine Auszüge. Öffne zuerst die Liste in deinem Postfach oder lade sie einzeln.") } else { found = list }
         case .bookings:
             // One button is clear. Several: the person says which.
-            if list.isEmpty { news = "Hier finde ich keinen Knopf zum Herunterladen von Umsätzen. Öffne die Umsätze deines Kontos und versuche es noch einmal." } else if list.count == 1 { loadAll(list) } else { found = list }
+            if list.isEmpty { news = loc("Hier finde ich keinen Knopf zum Herunterladen von Umsätzen. Öffne die Umsätze deines Kontos und versuche es noch einmal.") } else if list.count == 1 { loadAll(list) } else { found = list }
         }
     }
 
@@ -377,7 +386,7 @@ extension BankBrowser {
         loop = Task {
             let before = taken, out = await load(documents, wish, on: page)
             loop = nil
-            if wish == .bookings { if out.done == 0 { news = out.stopped ?? "Es kam keine Datei. Lade die Umsätze bitte selbst als CSV oder Excel herunter." } } else { news = say(out, before) }
+            if wish == .bookings { if out.done == 0 { news = out.stopped ?? loc("Es kam keine Datei. Lade die Umsätze bitte selbst als CSV oder Excel herunter.") } } else { news = say(out, before) }
         }
     }
 
@@ -389,7 +398,7 @@ extension BankBrowser {
         loop = Task {
             let before = taken
             var parts: [String] = []
-            news = "Suche die Kontoauszüge …"
+            news = loc("Suche die Kontoauszüge …")
             wish = .statements
             // The first page after signing in mostly shows the balance.
             await readBalance()
@@ -404,8 +413,8 @@ extension BankBrowser {
                   let id = way["id"] as? Int, let name = way["name"] as? String {
                 let isMore = tried.contains(name)
                 tried.append(name)
-                trace.append("Ältere: \(name.replacing(/[0-9]/, with: "#"))")
-                news = "Suche ältere Abrechnungen …"
+                trace.append(loc("Ältere: \(name.replacing(/[0-9]/, with: "#"))"))
+                news = loc("Suche ältere Abrechnungen …")
                 guard await click(id, on: page) else { if isMore { break }; continue }
                 isInside = true
                 let known = seen, list = await settle(.statements, on: page, isNew: { list in list.contains { !known.contains($0.label) } })
@@ -417,21 +426,21 @@ extension BankBrowser {
                 skipped += next.count - fresh.count
                 if !fresh.isEmpty { total.add(await load(fresh, .statements, on: page)) }
             }
-            if seen.isEmpty { parts.append("Kontoauszüge nicht gefunden.") } else if total.done + total.missed == 0 { parts.append(skipped == 1 ? "1 Auszug ist schon vorhanden, nichts Neues." : "Alle \(skipped) Auszüge sind schon vorhanden.") } else { parts.append(say(total, before, skipped: skipped)) }
+            if seen.isEmpty { parts.append(loc("Kontoauszüge nicht gefunden.")) } else if total.done + total.missed == 0 { parts.append(skipped == 1 ? loc("1 Auszug ist schon vorhanden, nichts Neues.") : loc("Alle \(skipped) Auszüge sind schon vorhanden.")) } else { parts.append(say(total, before, skipped: skipped)) }
             if bookings, !Task.isCancelled {
-                news = "Suche die Umsätze …"
+                news = loc("Suche die Umsätze …")
                 wish = .bookings
                 let buttons = await reach(.bookings, on: page)
                 if let button = buttons.first {
                     summary = parts.joined(separator: " ")
                     let out = await load([button], .bookings, on: page)
-                    parts.append(out.done > 0 ? "Umsätze geladen." : out.stopped ?? "Umsätze: Es kam keine Datei.")
-                } else if await readBookings(on: page) { parts.append(news) } else { parts.append("Umsätze nicht gefunden.") }
+                    parts.append(out.done > 0 ? loc("Umsätze geladen.") : out.stopped ?? loc("Umsätze: Es kam keine Datei."))
+                } else if await readBookings(on: page) { parts.append(news) } else { parts.append(loc("Umsätze nicht gefunden.")) }
             }
-            if let cents = lastBalance == nil ? await readBalance() : lastBalance { parts.append("Kontostand \(Money.format(cents)).") } else if balanceAccount != nil { parts.append("Kontostand nicht gefunden.") }
-            if let points = await readPoints() { parts.append("\(points.formatted(.number.locale(german))) PAYBACK-Punkte.") }
-            if Task.isCancelled { parts.append("Angehalten.") }
-            if parts.contains(where: { $0.contains("nicht gefunden") && !$0.hasPrefix("Kontostand") }), report == nil { report = await describe(page) }
+            if let cents = lastBalance == nil ? await readBalance() : lastBalance { parts.append(loc("Kontostand \(Money.format(cents)).")) } else if balanceAccount != nil { parts.append(loc("Kontostand nicht gefunden.")) }
+            if let points = await readPoints() { parts.append(loc("\(points.formatted(.number.locale(german))) PAYBACK-Punkte.")) }
+            if Task.isCancelled { parts.append(loc("Angehalten.")) }
+            if parts.contains(where: { [loc("Kontoauszüge nicht gefunden."), loc("Umsätze nicht gefunden.")].contains($0) }), report == nil { report = await describe(page) }
             news = parts.joined(separator: " ")
             summary = ""
             loop = nil
@@ -475,10 +484,10 @@ extension BankBrowser {
 
     private func say(_ out: Outcome, _ before: Int, skipped: Int = 0) -> String {
         let new = taken - before
-        var parts = [new == 1 ? "1 neuer Auszug" : "\(new) neue Auszüge"]
+        var parts = [new == 1 ? loc("1 neuer Auszug") : loc("\(new) neue Auszüge")]
         let known = max(0, out.done - new) + skipped
-        if known > 0 { parts.append("\(known) schon vorhanden") }
-        if out.missed > 0 { parts.append("\(out.missed) ohne Datei") }
+        if known > 0 { parts.append(loc("\(known) schon vorhanden")) }
+        if out.missed > 0 { parts.append(loc("\(out.missed) ohne Datei")) }
         return parts.joined(separator: ", ") + "." + (out.stopped.map { " " + $0 } ?? "")
     }
 
@@ -487,8 +496,8 @@ extension BankBrowser {
         let start = page.url, host = site.url.host() ?? ""
         var out = Outcome(), inRow = 0
         for (i, document) in documents.enumerated() {
-            if Task.isCancelled { out.stopped = "Angehalten."; break }
-            news = wish == .bookings ? "Umsätze werden geladen …" : "Lade \(i + 1) von \(documents.count) …"
+            if Task.isCancelled { out.stopped = loc("Angehalten."); break }
+            news = wish == .bookings ? loc("Umsätze werden geladen …") : loc("Lade \(i + 1) von \(documents.count) …")
             let ended = finished
             let hasCome: @MainActor () -> Bool = { self.working > 0 || self.finished > ended }
             var isAsking = false, isGone = false
@@ -518,9 +527,9 @@ extension BankBrowser {
             } else {
                 (out.missed, inRow) = (out.missed + 1, inRow + 1)
                 report = await describe(page)
-                if isAsking { out.stopped = wish == .bookings ? "Die Seite fragt nach. Wähle CSV oder Excel und lade die Datei, FinanzVault übernimmt sie dann." : "Die Seite fragt nach. Beantworte es dort, FinanzVault nimmt das PDF dann an."; break }
-                if page.url?.path != start?.path { out.stopped = wish == .bookings ? "Die Seite hat gewechselt. Wähle dort CSV oder Excel, FinanzVault übernimmt die Datei dann." : "Die Seite hat gewechselt. Gehe zurück zur Liste und versuche es noch einmal."; break }
-                if inRow == 2 { out.stopped = "Diese Seite gibt die Dateien so nicht heraus. Lade sie bitte einzeln."; break }
+                if isAsking { out.stopped = wish == .bookings ? loc("Die Seite fragt nach. Wähle CSV oder Excel und lade die Datei, FinanzVault übernimmt sie dann.") : loc("Die Seite fragt nach. Beantworte es dort, FinanzVault nimmt das PDF dann an."); break }
+                if page.url?.path != start?.path { out.stopped = wish == .bookings ? loc("Die Seite hat gewechselt. Wähle dort CSV oder Excel, FinanzVault übernimmt die Datei dann.") : loc("Die Seite hat gewechselt. Gehe zurück zur Liste und versuche es noch einmal."); break }
+                if inRow == 2 { out.stopped = loc("Diese Seite gibt die Dateien so nicht heraus. Lade sie bitte einzeln."); break }
             }
             _ = await wait(Store.isOverridden ? 0.1 : 0.8) { false }
         }
@@ -533,7 +542,7 @@ extension BankBrowser {
         let seen = try? await page.evaluateJavaScript(PageScan.report, in: nil, contentWorld: PageScan.world) as? String
         let path = (page.url?.path ?? "").replacing(/[0-9]/, with: "#")
         let version = Bundle.main.object(forInfoDictionaryKey: "CFBundleShortVersionString") as? String ?? ""
-        return "FinanzVault \(version), \(wish.rawValue)\nSeite: \(page.url?.host() ?? "")\(path)\n\(trace.suffix(40).joined(separator: "\n"))\n\(seen ?? "Die Seite antwortet nicht.")"
+        return "FinanzVault \(version), \(wish.rawValue)\nSeite: \(page.url?.host() ?? "")\(path)\n\(trace.suffix(40).joined(separator: "\n"))\n\(seen ?? loc("Die Seite antwortet nicht."))"
     }
 
     /// False when it is gone or something covers it.

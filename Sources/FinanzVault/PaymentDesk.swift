@@ -205,8 +205,8 @@ struct OutboxPage: View {
             } else {
                 PaymentPage {
                     if !desk.unclear.isEmpty {
-                        PaymentCard(title: "Bitte klären", items: desk.unclear) { entry in
-                            PaymentLine(title: entry.payment.payee, purpose: "Niemand weiß, ob die Bank diesen Auftrag vom \(Day.text(entry.date)) ausgeführt hat. Sieh im Online-Banking nach.", iban: entry.payment.iban, extra: "", warns: true) {
+                        PaymentCard(title: loc("Bitte klären"), items: desk.unclear) { entry in
+                            PaymentLine(title: entry.payment.payee, purpose: loc("Niemand weiß, ob die Bank diesen Auftrag vom \(Day.text(entry.date)) ausgeführt hat. Sieh im Online-Banking nach."), iban: entry.payment.iban, extra: "", warns: true) {
                                 VStack(alignment: .trailing, spacing: Space.xs) {
                                     Amount(cents: -entry.payment.cents, signed: true).fontWeight(.medium)
                                     Menu("Klären") {
@@ -219,21 +219,21 @@ struct OutboxPage: View {
                         }
                     }
                     if !desk.outbox.isEmpty {
-                        PaymentCard(title: "Noch nicht gesendet", items: desk.outbox) { item in
-                            PaymentLine(title: item.payment.payee, purpose: item.payment.purpose, iban: item.payment.iban, extra: "\(kind(item.payment)) von \(accountName(item.from, accounts))") {
+                        PaymentCard(title: loc("Noch nicht gesendet"), items: desk.outbox) { item in
+                            PaymentLine(title: item.payment.payee, purpose: item.payment.purpose, iban: item.payment.iban, extra: loc("\(kind(item.payment)) von \(accountName(item.from, accounts))")) {
                                 Amount(cents: -item.payment.cents, signed: true).fontWeight(.medium)
                                 Button("Senden …") { model.pay(.init(item), outbox: item.id) }
                             }
                             .contextMenu {
-                                Button("Senden …", systemImage: "arrow.up.right.circle") { model.pay(.init(item), outbox: item.id) }
+                                Button("Senden …", systemImage: BankSymbol.pay) { model.pay(.init(item), outbox: item.id) }
                                 Divider()
                                 Button("Löschen …", systemImage: "trash", role: .destructive) { doomed = item }
                             }
                         }
                     }
                     if !desk.sent.isEmpty {
-                        PaymentCard(title: "Gesendet", items: desk.sent) { entry in
-                            PaymentLine(title: entry.payment.payee, purpose: entry.payment.purpose, iban: entry.payment.iban, extra: "\(kind(entry.payment)) von \(accountName(entry.from, accounts))") {
+                        PaymentCard(title: loc("Gesendet"), items: desk.sent) { entry in
+                            PaymentLine(title: entry.payment.payee, purpose: entry.payment.purpose, iban: entry.payment.iban, extra: loc("\(kind(entry.payment)) von \(accountName(entry.from, accounts))")) {
                                 // On a phone the buttons get a line of their own.
                                 let layout = narrow ? AnyLayout(VStackLayout(alignment: .trailing, spacing: Space.sm)) : AnyLayout(HStackLayout(spacing: Space.md))
                                 layout {
@@ -253,9 +253,7 @@ struct OutboxPage: View {
         }
         .navigationTitle(SidebarItem.outbox.title)
         .navigationSubtitle(desk.outbox.isEmpty ? "" : "\(desk.outbox.count) nicht gesendet, \(Money.format(desk.outbox.map(\.payment.cents).reduce(0, +)))")
-        #if os(iOS)
         .toolbar { ToolbarItem { PayButton() } }
-        #endif
         .confirmationDialog("„\(doomed?.payment.payee ?? "")“ aus dem Ausgangskorb löschen?", isPresented: .init(get: { doomed != nil }, set: { if !$0 { doomed = nil } })) {
             Button("Löschen", role: .destructive) { if let doomed { model.attempt { try desk.remove(outbox: doomed.id) } }; doomed = nil }
         } message: { Text("Es wird nichts überwiesen.") }
@@ -267,10 +265,10 @@ struct OutboxPage: View {
 
     private func kind(_ payment: Payment) -> String {
         switch payment.kind {
-        case .now: "Überweisung"
-        case .instant: "Echtzeitüberweisung"
-        case .on(let day): "Überweisung am \(Day.text(day))"
-        case .standing(let order): "Dauerauftrag, \(order.rhythm.title.lowercased()) ab \(Day.text(order.first))"
+        case .now: loc("Überweisung")
+        case .instant: loc("Echtzeitüberweisung")
+        case .on(let day): loc("Überweisung am \(Day.text(day))")
+        case .standing(let order): loc("Dauerauftrag, \(order.rhythm.title.lowercased()) ab \(Day.text(order.first))")
         }
     }
 }
@@ -290,16 +288,16 @@ struct PlannedPage: View {
                 let standing = list.filter(\.order.isStanding), dated = list.filter { !$0.order.isStanding }
                 PaymentPage {
                     Flex {
-                        StatCard(title: "Daueraufträge je Monat", cents: standing.reduce(0) { $0 + $1.order.perMonth }, symbol: "repeat", color: Tone.expenseBar, area: "payments",
-                                 detail: standing.count == 1 ? "1 Dauerauftrag" : "\(standing.count) Daueraufträge", flow: .out)
-                        StatCard(title: "Termine", cents: dated.reduce(0) { $0 + $1.order.cents }, symbol: "calendar", color: Tone.debt, area: "payments",
-                                 detail: dated.count == 1 ? "1 Überweisung" : "\(dated.count) Überweisungen", flow: .out)
-                        StatCard(title: "Nächste Zahlung", cents: list[0].order.cents, symbol: "clock", color: Tone.left, area: "payments",
+                        StatCard(title: loc("Daueraufträge je Monat"), cents: standing.reduce(0) { $0 + $1.order.perMonth }, symbol: "repeat", color: Tone.expenseBar, area: "payments",
+                                 detail: standing.count == 1 ? loc("1 Dauerauftrag") : loc("\(standing.count) Daueraufträge"), flow: .out)
+                        StatCard(title: loc("Termine"), cents: dated.reduce(0) { $0 + $1.order.cents }, symbol: "calendar", color: Tone.debt, area: "payments",
+                                 detail: dated.count == 1 ? loc("1 Überweisung") : loc("\(dated.count) Überweisungen"), flow: .out)
+                        StatCard(title: loc("Nächste Zahlung"), cents: list[0].order.cents, symbol: "clock", color: Tone.left, area: "payments",
                                  detail: "\(Day.text(list[0].day)) · \(list[0].order.payee)", flow: .out)
                     }
                     .fixedSize(horizontal: false, vertical: true)
-                    if !standing.isEmpty { card("Daueraufträge", standing) }
-                    if !dated.isEmpty { card("Termine", dated) }
+                    if !standing.isEmpty { card(loc("Daueraufträge"), standing) }
+                    if !dated.isEmpty { card(loc("Termine"), dated) }
                     Text("Ändern oder löschen kannst du sie im Online-Banking.").font(.app(.callout)).foregroundStyle(.secondary)
                 }
             }
@@ -307,10 +305,8 @@ struct PlannedPage: View {
         .navigationTitle(SidebarItem.planned.title)
         .navigationSubtitle(desk.asked.map { "Stand der Bank vom \(Day.text($0))" } ?? "")
         .toolbar {
-            #if os(iOS)
+            ToolbarItem { Button { model.fetchPlanned() } label: { Label("Von der Bank holen", systemImage: BankSymbol.fetch).toolLabel() }.help("Daueraufträge und Termine abrufen") }
             ToolbarItem { PayButton() }
-            #endif
-            ToolbarItem { Button { model.fetchPlanned() } label: { Label("Von der Bank holen", systemImage: "arrow.down.circle").toolLabel() }.help("Daueraufträge und Termine abrufen") }
         }
     }
 
@@ -322,9 +318,9 @@ struct PlannedPage: View {
     private func card(_ title: String, _ list: [(order: PlannedOrder, day: Date)]) -> some View {
         PaymentCard(title: title, items: list.map { Line(order: $0.order, day: $0.day) }) { item in
             let order = item.order
-            let rhythm = order.isStanding ? order.rhythm + (order.last.map { " bis \(Day.text($0))" } ?? "") + " · " : ""
+            let rhythm = order.isStanding ? order.rhythm + (order.last.map { loc(" bis \(Day.text($0))") } ?? "") + " · " : ""
             PaymentLine(title: order.payee, purpose: order.purpose, iban: order.iban,
-                        extra: rhythm + accountName(order.from, accounts) + (order.isConfirmed ? "" : " · gerade angelegt")) {
+                        extra: rhythm + accountName(order.from, accounts) + (order.isConfirmed ? "" : loc(" · gerade angelegt"))) {
                 Text(Day.text(item.day)).monospacedDigit().foregroundStyle(.secondary).help(order.isStanding ? "Nächste Ausführung" : "Ausführung")
                 Amount(cents: -order.cents, signed: true).fontWeight(.medium).frame(width: Space.text(104), alignment: .trailing)
             }
@@ -350,17 +346,16 @@ struct TemplatesPage: View {
             } else {
                 PaymentPage {
                     let payees = desk.payees, templates = desk.templates.filter { !$0.isPayee }
-                    if !payees.isEmpty { card("Gespeicherte Empfänger", payees) }
-                    if !templates.isEmpty { card("Vorlagen mit Zweck oder Betrag", templates) }
+                    if !payees.isEmpty { card(loc("Gespeicherte Empfänger"), payees) }
+                    if !templates.isEmpty { card(loc("Vorlagen mit Zweck oder Betrag"), templates) }
                 }
             }
         }
         .navigationTitle(SidebarItem.templates.title)
         .navigationSubtitle(desk.templates.isEmpty ? "" : "\(desk.templates.count) gespeichert")
         .toolbar {
-            #if os(iOS)
             ToolbarItem { PayButton() }
-            #endif
+            ToolbarSpacer(.fixed)
             ToolbarItem { Button("Neuer Empfänger", systemImage: "plus") { model.sheet = .template(PaymentTemplate()) }.help("Neuen Empfänger anlegen") }
         }
         .confirmationDialog("„\(doomed?.payee ?? "")“ löschen?", isPresented: .init(get: { doomed != nil }, set: { if !$0 { doomed = nil } })) {
@@ -375,7 +370,7 @@ struct TemplatesPage: View {
                 Button("Überweisen …") { model.pay(.init(item)) }
             }
             .contextMenu {
-                Button("Überweisen …", systemImage: "arrow.up.right.circle") { model.pay(.init(item)) }
+                Button("Überweisen …", systemImage: BankSymbol.pay) { model.pay(.init(item)) }
                 Button("Bearbeiten …", systemImage: "pencil") { model.sheet = .template(item) }
                 Divider()
                 Button("Löschen …", systemImage: "trash", role: .destructive) { doomed = item }
@@ -396,15 +391,15 @@ struct TemplateSheet: View {
     private var isNew: Bool { old.payee.isEmpty }
 
     var body: some View {
-        FormSheet(title: isNew ? "Neuer Empfänger" : "Empfänger bearbeiten", confirm: isNew ? "Anlegen" : "Sichern",
+        FormSheet(title: isNew ? loc("Neuer Empfänger") : loc("Empfänger bearbeiten"), confirm: isNew ? loc("Anlegen") : loc("Sichern"),
                   valid: !payee.trimmingCharacters(in: .whitespaces).isEmpty && IBAN.isValid(iban) && (amount.isEmpty || (cents ?? 0) > 0),
                   action: { model.attempt { try model.desk.save(PaymentTemplate(id: old.id, payee: payee.trimmingCharacters(in: .whitespaces), iban: IBAN.clean(iban), purpose: purpose, cents: cents)) } }) {
             Section {
-                Field("Empfänger", text: $payee)
+                Field(loc("Empfänger"), text: $payee)
                 Field("IBAN", text: $iban, prompt: Text("DE…"))
                 if IBAN.clean(iban).count >= 22, !IBAN.isValid(iban) { Label("Die IBAN stimmt nicht.", systemImage: "exclamationmark.triangle").foregroundStyle(Tone.warning) }
-                Field("Verwendungszweck", text: $purpose, prompt: Text("Freiwillig"))
-                Field("Betrag in €", text: $amount, prompt: Text("Freiwillig"))
+                Field(loc("Verwendungszweck"), text: $purpose, prompt: Text("Freiwillig"))
+                Field(loc("Betrag in €"), text: $amount, prompt: Text("Freiwillig"))
             } footer: {
                 Text("Mit Zweck oder Betrag wird daraus eine Vorlage, die beides gleich mit einträgt.").foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
             }

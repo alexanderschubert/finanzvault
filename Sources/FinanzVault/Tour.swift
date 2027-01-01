@@ -8,33 +8,33 @@ enum TourPage: Int, CaseIterable, Identifiable {
 
     var title: String {
         switch self {
-        case .welcome: "Willkommen bei FinanzVault"
-        case .accounts: "Alle Konten auf einen Blick"
-        case .fetching: "Umsätze mit einem Klick"
-        case .rules: "Ordnung ohne Handarbeit"
-        case .reports: "Sieh, wohin dein Geld geht"
-        case .plan: "Dein Monat im Voraus"
-        case .loans: "Kredite und Ratenkäufe"
-        case .contracts: "Verträge und Abos erkannt"
-        case .statements: "Kontoauszüge an einem Ort"
-        case .payments: "Überweisen, direkt aus der App"
-        case .safety: "Deine Daten gehören dir"
+        case .welcome: loc("Willkommen bei FinanzVault")
+        case .accounts: loc("Alle Konten auf einen Blick")
+        case .fetching: loc("Umsätze mit einem Klick")
+        case .rules: loc("Ordnung ohne Handarbeit")
+        case .reports: loc("Sieh, wohin dein Geld geht")
+        case .plan: loc("Dein Monat im Voraus")
+        case .loans: loc("Kredite und Ratenkäufe")
+        case .contracts: loc("Verträge und Abos erkannt")
+        case .statements: loc("Kontoauszüge an einem Ort")
+        case .payments: loc("Überweisen, direkt aus der App")
+        case .safety: loc("Deine Daten gehören dir")
         }
     }
 
     var text: String {
         switch self {
-        case .welcome: "In einer Minute zeigen wir dir, was alles geht. Du kannst jederzeit überspringen."
-        case .accounts: "Girokonto, Kreditkarte, PayPal, Sparkonto oder Bargeld. Oben siehst du, was zusammen da ist."
-        case .fetching: "Rufe die Umsätze deiner Bank ab oder importiere eine Datei. Was schon da ist, kommt nicht doppelt."
-        case .rules: "Regeln und Stichwörter sortieren neue Umsätze in deine Kategorien. Tags verbinden, was zusammengehört."
-        case .reports: "Balken, Ring und Verlauf zeigen Einnahmen und Ausgaben. Budgets warnen dich, bevor es eng wird."
-        case .plan: "Trage feste Einnahmen und Ausgaben ein. Bezahltes hakt FinanzVault ab, und du siehst, was übrig bleibt."
-        case .loans: "Vom Autokredit bis zu Klarna: Jede Rate steht im Plan und bekommt ein Häkchen, sobald sie gebucht ist."
-        case .contracts: "FinanzVault findet Zahlungen, die immer wiederkommen. Du siehst, was sie kosten, wie lange sie laufen und bis wann du kündigen kannst."
-        case .statements: "Alle Auszüge liegen nach Konten sortiert und verschlüsselt bereit. Auf Wunsch gehen sie an Paperless."
-        case .payments: "Fülle die Überweisung aus der Zwischenablage oder einem Foto. Deine Bank fragt vor dem Senden nach deiner Freigabe."
-        case .safety: "Alles liegt mit deinem Passwort verschlüsselt auf deinen Geräten, ohne Abo. Auf Wunsch gleichen sich Mac, iPhone und iPad über dein iCloud Drive ab."
+        case .welcome: loc("In einer Minute zeigen wir dir, was alles geht. Du kannst jederzeit überspringen.")
+        case .accounts: loc("Girokonto, Kreditkarte, PayPal, Sparkonto oder Bargeld. Oben siehst du, was zusammen da ist.")
+        case .fetching: loc("Rufe die Umsätze deiner Bank ab oder importiere eine Datei. Was schon da ist, kommt nicht doppelt.")
+        case .rules: loc("Regeln und Stichwörter sortieren neue Umsätze in deine Kategorien. Tags verbinden, was zusammengehört.")
+        case .reports: loc("Balken, Ring und Verlauf zeigen Einnahmen und Ausgaben. Budgets warnen dich, bevor es eng wird.")
+        case .plan: loc("Trage feste Einnahmen und Ausgaben ein. Bezahltes hakt FinanzVault ab, und du siehst, was übrig bleibt.")
+        case .loans: loc("Vom Autokredit bis zu Klarna: Jede Rate steht im Plan und bekommt ein Häkchen, sobald sie gebucht ist.")
+        case .contracts: loc("FinanzVault findet Zahlungen, die immer wiederkommen. Du siehst, was sie kosten, wie lange sie laufen und bis wann du kündigen kannst.")
+        case .statements: loc("Alle Auszüge liegen nach Konten sortiert und verschlüsselt bereit. Auf Wunsch gehen sie an Paperless.")
+        case .payments: loc("Fülle die Überweisung aus der Zwischenablage oder einem Foto. Deine Bank fragt vor dem Senden nach deiner Freigabe.")
+        case .safety: loc("Alles liegt mit deinem Passwort verschlüsselt auf deinen Geräten, ohne Abo. Auf Wunsch gleichen sich Mac, iPhone und iPad über dein iCloud Drive ab.")
         }
     }
 }
@@ -129,7 +129,7 @@ struct TourView: View {
             Button("Zurück") { go(-1) }.disabled(page == .welcome)
             Spacer()
             if isLast {
-                if model.fetch(Account.self).isEmpty { Button("Erstes Konto anlegen …") { model.sheet = .account(nil) } }
+                if model.fetch(Account.self).isEmpty { Button("Erstes Konto anlegen …") { model.sheet = .addAccount } }
                 Button("Los geht’s") { dismiss() }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
             } else {
                 Button(page == .welcome ? "Tour starten" : "Weiter") { go(1) }.buttonStyle(.borderedProminent).keyboardShortcut(.defaultAction)
@@ -244,11 +244,11 @@ struct TourScene: View {
     }
 
     private var accounts: some View {
-        let list = [("building.columns", "Girokonto", 248_350, 0), ("creditcard", "Kreditkarte", -31_240, 6), ("wallet.bifold", "PayPal", 4_520, 2), ("leaf", "Sparkonto", 980_000, 5)]
+        let list = [("building.columns", loc("Girokonto"), 248_350, 0), ("creditcard", loc("Kreditkarte"), -31_240, 6), ("wallet.bifold", "PayPal", 4_520, 2), ("leaf", loc("Sparkonto"), 980_000, 5)]
         let sum = list.reduce(0) { $0 + $1.2 }
         return VStack(spacing: 8) {
             HStack {
-                words("Zusammen", 16, .semibold)
+                words(loc("Zusammen"), 16, .semibold)
                 Spacer()
                 money(sum, at(2.4, 1.4), 24)
             }
@@ -267,11 +267,11 @@ struct TourScene: View {
     }
 
     private var fetching: some View {
-        let list = [("Supermarkt am Platz", -5_460, "LEBENSMITTEL", 2), ("Arbeitgeber GmbH", 284_000, "EINKOMMEN", 5), ("Stadtwerke", -8_900, "WOHNEN", 0)]
+        let list = [(loc("Supermarkt am Platz"), -5_460, loc("LEBENSMITTEL"), 2), (loc("Arbeitgeber GmbH"), 284_000, loc("EINKOMMEN"), 5), (loc("Stadtwerke"), -8_900, loc("WOHNEN"), 0)]
         return VStack(spacing: 12) {
             HStack(spacing: 8) {
                 Image(systemName: at(4.6, 0.1) > 0 ? "checkmark" : "arrow.triangle.2.circlepath").rotationEffect(.degrees(at(4.6, 0.1) > 0 ? 0 : time * 300))
-                words(at(4.6, 0.1) > 0 ? "3 neue Umsätze" : "Kontoumsätze abrufen", 14, .semibold)
+                words(at(4.6, 0.1) > 0 ? loc("3 neue Umsätze") : loc("Kontoumsätze abrufen"), 14, .semibold)
             }
             .font(.system(size: 14, weight: .semibold)).foregroundStyle(Palette.onAccent).padding(.horizontal, 16).frame(height: 36)
             .background(Palette.accent, in: .capsule).scaleEffect(1 - 0.06 * at(0.5, 0.15) + 0.06 * at(0.65, 0.2))
@@ -294,7 +294,7 @@ struct TourScene: View {
     }
 
     private var rules: some View {
-        let list = [("Tankstelle Süd", "Mobilität", "car", 1), ("Bäckerei Kornblume", "Lebensmittel", "cart", 2), ("Kino am Markt", "Freizeit", "ticket", 4)]
+        let list = [(loc("Tankstelle Süd"), loc("Mobilität"), "car", 1), (loc("Bäckerei Kornblume"), loc("Lebensmittel"), "cart", 2), (loc("Kino am Markt"), loc("Freizeit"), "ticket", 4)]
         return ZStack {
             ForEach(Array(list.enumerated()), id: \.offset) { i, item in
                 let y = CGFloat(i - 1) * 84, move = at(1.4 + Double(i) * 1.1, 0.9), color = CategoryColor.color(item.3)
@@ -336,14 +336,14 @@ struct TourScene: View {
                     Circle().trim(from: min(from, shown), to: max(min(from, shown), min(from + part.0 - 0.01, shown)))
                         .stroke(CategoryColor.color(part.1), style: StrokeStyle(lineWidth: 24)).rotationEffect(.degrees(-90))
                 }
-                VStack(spacing: 0) { words("Ausgaben", 12, .regular).foregroundStyle(.secondary); money(-168_420, at(1.6, 1.8), 18) }
+                VStack(spacing: 0) { words(loc("Ausgaben"), 12, .regular).foregroundStyle(.secondary); money(-168_420, at(1.6, 1.8), 18) }
             }
             .frame(width: 144, height: 144)
         }
     }
 
     private var plan: some View {
-        let list = [("Gehalt", 284_000), ("Miete", -89_000), ("Strom", -6_800), ("Sparrate", -30_000)]
+        let list = [(loc("Gehalt"), 284_000), (loc("Miete"), -89_000), (loc("Strom"), -6_800), (loc("Sparrate"), -30_000)]
         let left = list.enumerated().reduce(0.0) { $0 + Double($1.element.1) * at(0.8 + Double($1.offset) * 0.9, 0.5) }
         return VStack(spacing: 8) {
             ForEach(Array(list.enumerated()), id: \.offset) { i, item in
@@ -356,7 +356,7 @@ struct TourScene: View {
                 .opacity(at(0.1 + Double(i) * 0.1))
             }
             HStack {
-                words("Bleibt übrig", 16, .semibold)
+                words(loc("Bleibt übrig"), 16, .semibold)
                 Spacer()
                 money(max(0, Int(left)), 1, 24)
             }
@@ -369,11 +369,11 @@ struct TourScene: View {
             VStack(spacing: 12) {
                 HStack(spacing: 12) {
                     tile("cart", Tone.debt)
-                    VStack(alignment: .leading, spacing: 0) { words("Notebook", 16, .semibold); words("6 Raten, jeden Monat", 12, .regular).foregroundStyle(.secondary) }
+                    VStack(alignment: .leading, spacing: 0) { words("Notebook", 16, .semibold); words(loc("6 Raten, jeden Monat"), 12, .regular).foregroundStyle(.secondary) }
                     Spacer()
                     VStack(alignment: .trailing, spacing: 0) {
                         words(Money.format(Int(60_000 - 60_000 * paid / 6)), 18, .bold).monospacedDigit()
-                        words("noch offen", 12, .regular).foregroundStyle(.secondary)
+                        words(loc("noch offen"), 12, .regular).foregroundStyle(.secondary)
                     }
                 }
                 ZStack(alignment: .leading) {
@@ -387,7 +387,7 @@ struct TourScene: View {
             .opacity(at(0.1)).offset(y: 16 * (1 - at(0.1)))
             HStack(spacing: 16) {
                 ForEach(0..<6, id: \.self) { i in
-                    VStack(spacing: 8) { check(at(1 + Double(i) * 0.7, 0.35), 32); words(["Jan", "Feb", "Mär", "Apr", "Mai", "Jun"][i], 12, .regular).foregroundStyle(.secondary) }
+                    VStack(spacing: 8) { check(at(1 + Double(i) * 0.7, 0.35), 32); words(["Jan", "Feb", loc("Mär"), "Apr", loc("Mai"), "Jun"][i], 12, .regular).foregroundStyle(.secondary) }
                         .frame(width: 52).opacity(at(0.4 + Double(i) * 0.08))
                 }
             }
@@ -396,7 +396,7 @@ struct TourScene: View {
     private var paid: Double { (0..<6).reduce(0) { $0 + at(1 + Double($1) * 0.7, 0.35) } }
 
     private var contracts: some View {
-        let list = [("play.rectangle", "Videodienst", 1_299, 4, "monatlich"), ("wifi", "Internet", 3_999, 0, "läuft bis 31.03."), ("umbrella", "Haftpflicht", 740, 6, "jährlich")]
+        let list = [("play.rectangle", loc("Videodienst"), 1_299, 4, "monatlich"), ("wifi", loc("Internet"), 3_999, 0, loc("läuft bis 31.03.")), ("umbrella", loc("Haftpflicht"), 740, 6, loc("jährlich"))]
         return HStack(spacing: 32) {
             VStack(spacing: 8) {
                 ForEach(0..<9, id: \.self) { i in
@@ -426,16 +426,16 @@ struct TourScene: View {
         ZStack {
             VStack(spacing: 8) {
                 Image(systemName: "archivebox.fill").font(.system(size: 64)).foregroundStyle(Palette.accentText).scaleEffect(1 + 0.12 * sin(at(4.4, 0.5) * .pi))
-                words(at(5.2, 0.1) > 0 ? "4 Auszüge verschlüsselt" : "Verschlüsselt", 14, .semibold)
+                words(at(5.2, 0.1) > 0 ? loc("4 Auszüge verschlüsselt") : loc("Verschlüsselt"), 14, .semibold)
             }
             .offset(x: 184 - 184 * at(5.2, 0.6)).opacity(at(1.6))
             ForEach(0..<4, id: \.self) { i in
                 let out = at(0.2 + Double(i) * 0.15), away = at(2.4 + Double(i) * 0.5, 0.8)
                 VStack(alignment: .leading, spacing: 8) {
-                    words("Kontoauszug", 11, .bold)
+                    words(loc("Kontoauszug"), 11, .bold)
                     ForEach(0..<6, id: \.self) { line in Capsule().fill(.quaternary).frame(width: line.isMultiple(of: 2) ? 84 : 60, height: 5) }
                     Spacer(minLength: 0)
-                    words(["September", "Oktober", "November", "Dezember"][i], 11, .regular).foregroundStyle(.secondary)
+                    words(["September", loc("Oktober"), "November", loc("Dezember")][i], 11, .regular).foregroundStyle(.secondary)
                 }
                 .padding(12).frame(width: 112, height: 152, alignment: .topLeading)
                 .background(.background, in: .rect(cornerRadius: 8, style: .continuous)).shadow(color: .black.opacity(0.18), radius: 6, y: 3)
@@ -448,7 +448,7 @@ struct TourScene: View {
     }
 
     private var payments: some View {
-        let fields = [("Empfänger", "Erika Beispiel"), ("IBAN", "DE00 1234 5678 9012 3456 78"), ("Betrag", "45,00 €")], done = at(4.2, 0.5)
+        let fields = [(loc("Empfänger"), loc("Erika Beispiel")), ("IBAN", "DE00 1234 5678 9012 3456 78"), (loc("Betrag"), "45,00 €")], done = at(4.2, 0.5)
         return ZStack {
             VStack(spacing: 8) {
                 ForEach(Array(fields.enumerated()), id: \.offset) { i, field in
@@ -459,13 +459,13 @@ struct TourScene: View {
                         words(String(field.1.prefix(typed)), 14, .semibold).monospacedDigit()
                     }
                 }
-                words("Senden", 14, .semibold).foregroundStyle(Palette.onAccent).frame(width: 400, height: 40).background(Palette.accent, in: .rect(cornerRadius: 12, style: .continuous))
+                words(loc("Senden"), 14, .semibold).foregroundStyle(Palette.onAccent).frame(width: 400, height: 40).background(Palette.accent, in: .rect(cornerRadius: 12, style: .continuous))
                     .scaleEffect(1 - 0.05 * sin(at(3.6, 0.4) * .pi)).padding(.top, 4)
             }
             .opacity(1 - 0.85 * done).blur(radius: 4 * done)
             VStack(spacing: 12) {
                 Image(systemName: "checkmark.circle.fill").font(.system(size: 88)).foregroundStyle(.white, Tone.incomeBar).scaleEffect(done == 0 ? 0.01 : 0.5 + 0.5 * done + 0.12 * sin(done * .pi))
-                words("Überweisung gesendet", 16, .semibold)
+                words(loc("Überweisung gesendet"), 16, .semibold)
             }
             .opacity(done)
         }

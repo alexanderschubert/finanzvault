@@ -27,10 +27,10 @@ struct PaperlessSettings: View {
                 }
                 .onChange(of: book.watches) { model.lookForStatements(); if !book.watches { book.look() } }
                 #endif
-                if !saved.isReady { AccessOffer(share: PaperlessShare.self, detail: "Adresse und Token liegen verschlüsselt in iCloud Drive.", done: load) }
+                if !saved.isReady { AccessOffer(share: PaperlessShare.self, detail: loc("Adresse und Token liegen verschlüsselt in iCloud Drive."), done: load) }
                 Section {
-                    Field("Adresse", text: $paper.address, prompt: Text("http://192.168.1.20:8000"))
-                    HiddenField(title: "API-Token", text: $paper.token, saved: saved.token, prompt: "Aus „Mein Profil“ in Paperless")
+                    Field(loc("Adresse"), text: $paper.address, prompt: Text("http://192.168.1.20:8000"))
+                    HiddenField(title: loc("API-Token"), text: $paper.token, saved: saved.token, prompt: loc("Aus „Mein Profil“ in Paperless"))
                     if let problem { Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(Tone.warning).fixedSize(horizontal: false, vertical: true) }
                     HStack {
                         if isBusy { ProgressView().controlSize(.small) } else if saved.isReady, !lists.isEmpty, problem == nil { Label("Verbunden", systemImage: "checkmark.circle").foregroundStyle(.secondary) }
@@ -39,14 +39,14 @@ struct PaperlessSettings: View {
                             .disabled(isBusy || paper.address.isEmpty || paper.token.isEmpty)
                     }
                 } header: { Text("Paperless-ngx") } footer: {
-                    Text("Adresse und Token liegen im Schlüsselbund \(ThisDevice.owner)\(AccessBook.paperless.isOn ? " und gehen verschlüsselt auch an deine anderen Geräte" : ""). Mit http statt https geht der Token unverschlüsselt durch dein Heimnetz.")
+                    Text("Adresse und Token liegen im Schlüsselbund \(ThisDevice.owner)\(AccessBook.paperless.isOn ? loc(" und gehen verschlüsselt auch an deine anderen Geräte") : ""). Mit http statt https geht der Token unverschlüsselt durch dein Heimnetz.")
                         .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
                 }
                 if saved.isReady {
                     Section {
-                        choice("Korrespondent", .correspondents, \.correspondent)
-                        choice("Dokumenttyp für Auszüge", .types, \.type)
-                        choice("Dokumenttyp für Überweisungen", .types, \.transferType)
+                        choice(loc("Korrespondent"), .correspondents, \.correspondent)
+                        choice(loc("Dokumenttyp für Auszüge"), .types, \.type)
+                        choice(loc("Dokumenttyp für Überweisungen"), .types, \.transferType)
                         choice("Tag", .tags, \.tag)
                         #if os(macOS)
                         Toggle("Neue Auszüge nach dem Abruf gleich senden", isOn: .init(get: { saved.isAutomatic }, set: { store(\.isAutomatic, $0) }))
@@ -62,7 +62,7 @@ struct PaperlessSettings: View {
         .onChange(of: AccessBook.paperless.arrivals) { if paper == saved, !isBusy { load() } }
         .confirmationDialog("Verbindung zu Paperless entfernen?", isPresented: $asksRemoval) {
             Button("Entfernen", role: .destructive) { PaperlessSafe.access = nil; load(); model.syncSoon() }
-        } message: { Text((AccessBook.paperless.isOn ? "Sie verschwindet auch auf deinen anderen Geräten, die den Paperless-Zugang abgleichen. " : "") + "Deine Auszüge bleiben in FinanzVault und in Paperless erhalten.") }
+        } message: { Text((AccessBook.paperless.isOn ? loc("Sie verschwindet auch auf deinen anderen Geräten, die den Paperless-Zugang abgleichen. ") : "") + loc("Deine Auszüge bleiben in FinanzVault und in Paperless erhalten.")) }
     }
 
     private func choice(_ title: String, _ kind: Paperless.Kind, _ path: WritableKeyPath<Paperless, Int?>) -> some View {

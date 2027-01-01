@@ -47,7 +47,7 @@ extension AppModel {
 
     func openWebSite(_ account: Account) {
         guard let site = webSite(for: account) else {
-            message = "Für „\(account.name)“ fehlt die Adresse der Webseite. Trage sie in den Einstellungen unter „\(Self.bankSettingsName)“ ein."
+            message = loc("Für „\(account.name)“ fehlt die Adresse der Webseite. Trage sie in den Einstellungen unter „\(Self.bankSettingsName)“ ein.")
             return
         }
         #if os(macOS)
@@ -58,11 +58,7 @@ extension AppModel {
         #endif
     }
 
-    #if os(macOS)
-    private static let bankSettingsName = "Kontoabruf"
-    #else
-    private static let bankSettingsName = "Bankzugang"
-    #endif
+    private static let bankSettingsName = loc("Aktualisierung")
 
     @discardableResult
     func addWebAccount(_ new: WebAccount) -> Account {
@@ -95,8 +91,8 @@ struct WebAccountsSection: View {
             #if os(iOS)
             // The Mac has it in the settings for statements.
             if !accounts.isEmpty {
-                LabeledContent("Anmeldung bei den Webseiten") {
-                    Button(hasForgotten ? "Gelöscht" : "Cookies löschen") { Task { await BankBrowser.forgetCookies(); TakenStatements.forget(); hasForgotten = true } }.disabled(hasForgotten)
+                LabeledContent(loc("Anmeldung bei den Webseiten")) {
+                    Button(hasForgotten ? loc("Gelöscht") : loc("Cookies löschen")) { Task { await BankBrowser.forgetCookies(); TakenStatements.forget(); hasForgotten = true } }.disabled(hasForgotten)
                 }
             }
             #endif
@@ -127,9 +123,6 @@ struct WebAccountsSection: View {
             if !plan.wrappedValue.address.isEmpty, plan.wrappedValue.url == nil {
                 Label("Das ist keine gesicherte Adresse (https).", systemImage: "exclamationmark.triangle").foregroundStyle(Tone.warning)
             }
-            LabeledContent(plan.wrappedValue.looked.map { "Zuletzt \(Day.text($0))" } ?? "Noch nie abgerufen") {
-                Button("Umsätze abrufen …") { fetch(account.id) }.disabled(plan.wrappedValue.url == nil || model.sheet != nil)
-            }
         }
     }
 
@@ -145,18 +138,5 @@ struct WebAccountsSection: View {
         var plan = model.webPlan(account)
         if on { (plan.isOn, plan.source) = (true, .website) } else { plan.isOn = false }
         model.statements.plans[id] = plan
-    }
-
-    private func fetch(_ id: UUID) {
-        guard model.sheet == nil else { return }
-        #if os(iOS)
-        guard let account = model.fetch(Account.self).first(where: { $0.uid == id }) else { return }
-        // The window cannot open while the settings still close.
-        model.showsSettings = false
-        Task { try? await Task.sleep(for: .seconds(0.6)); model.openWebSite(account) }
-        #else
-        model.getStatements(for: id)
-        NSApp.windows.first { $0.canBecomeMain && $0.isVisible && !$0.isSheet && $0 !== NSApp.keyWindow }?.makeKeyAndOrderFront(nil)
-        #endif
     }
 }

@@ -29,8 +29,8 @@ final class BankBook {
     #if os(macOS)
     func choose() {
         let panel = NSOpenPanel()
-        panel.message = "Wähle deine FinTS-Bankenliste (fints_institute … Master.csv)."
-        panel.prompt = "Laden"
+        panel.message = loc("Wähle deine FinTS-Bankenliste (fints_institute … Master.csv).")
+        panel.prompt = loc("Laden")
         panel.allowedContentTypes = [.commaSeparatedText, .plainText]
         guard panel.runModal() == .OK, let url = panel.url else { return }
         load(url)
@@ -85,7 +85,7 @@ struct BankFields: View {
                 }
             } label: {
                 Text("Bankenliste")
-                Text(book.list.map { "\($0.banks.count.formatted(.number.locale(Locale(identifier: "de_DE")))) Banken, geladen am \(Day.text($0.loaded))" } ?? "Deine Datei „fints_institute … Master.csv“")
+                Text(book.list.map { "\($0.banks.count.formatted(.number.locale(Language.locale))) Banken, geladen am \(Day.text($0.loaded))" } ?? "Deine Datei „fints_institute … Master.csv“")
             }
             #if os(iOS)
             .fileImporter(isPresented: $isChoosing, allowedContentTypes: [.commaSeparatedText, .plainText]) { if case .success(let url) = $0 { book.load(url) } }
@@ -94,7 +94,7 @@ struct BankFields: View {
                 Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(Tone.warning).fixedSize(horizontal: false, vertical: true)
             }
             if let list = book.list {
-                Field("Bank suchen", text: $search, prompt: Text("Name, Ort oder Bankleitzahl"))
+                Field(loc("Bank suchen"), text: $search, prompt: Text("Name, Ort oder Bankleitzahl"))
                 let found = search.isEmpty ? own(list) : list.search(search)
                 ForEach(found) { bank in
                     Button { choose(bank) } label: {
@@ -114,13 +114,13 @@ struct BankFields: View {
         Section {
             if login.clean.bankCode.count == 8 {
                 LabeledContent("Bank") {
-                    BankName(name: book.name(for: login.clean, model), fallback: book.list == nil ? "Lade die Bankenliste, um den Namen zu sehen" : "Nicht in der Bankenliste")
+                    BankName(name: book.name(for: login.clean, model), fallback: book.list == nil ? loc("Lade die Bankenliste, um den Namen zu sehen") : loc("Nicht in der Bankenliste"))
                 }
             }
-            Field("Bankleitzahl", text: $login.bankCode, prompt: Text("8 Ziffern"))
-            Field("FinTS-Adresse", text: $login.address, prompt: Text("https://…"))
-            HiddenField(title: "Anmeldename", text: $login.user, saved: saved.user, prompt: "Wie im Online-Banking")
-            HiddenField(title: "Registrierungsnummer", text: $login.product, saved: saved.product, prompt: "FinTS-Produktnummer")
+            Field(loc("Bankleitzahl"), text: $login.bankCode, prompt: Text("8 Ziffern"))
+            Field(loc("FinTS-Adresse"), text: $login.address, prompt: Text("https://…"))
+            HiddenField(title: loc("Anmeldename"), text: $login.user, saved: saved.user, prompt: loc("Wie im Online-Banking"))
+            HiddenField(title: loc("Registrierungsnummer"), text: $login.product, saved: saved.product, prompt: loc("FinTS-Produktnummer"))
             if let problem = BankLogin.productProblem(login.product) {
                 Label(problem, systemImage: "exclamationmark.triangle").foregroundStyle(Tone.warning).fixedSize(horizontal: false, vertical: true)
             }
@@ -128,7 +128,7 @@ struct BankFields: View {
                 Label("Die Adresse muss mit https:// beginnen.", systemImage: "exclamationmark.triangle").foregroundStyle(Tone.warning)
             }
         } footer: {
-            Text("Der Zugang liegt im Schlüsselbund \(ThisDevice.owner)." + (AccessBook.shared.isOn ? " Ohne PIN geht er verschlüsselt auch an deine anderen Geräte." : "")).foregroundStyle(.secondary)
+            Text(loc("Der Zugang liegt im Schlüsselbund \(ThisDevice.owner).") + (AccessBook.shared.isOn ? loc(" Ohne PIN geht er verschlüsselt auch an deine anderen Geräte.") : "")).foregroundStyle(.secondary)
         }
         .onChange(of: login.bankCode) { fill() }
         .onAppear { known = Set(model.fetch(Account.self).compactMap { BankList.code(iban: $0.iban) }) }
@@ -141,8 +141,8 @@ struct BankFields: View {
     }
 
     private func detail(_ bank: BankEntry) -> String {
-        let more = bank.places.count > 1 ? " und \(bank.places.count - 1) weitere" : ""
-        return "BLZ \(bank.code)" + (bank.places.first.map { " · \($0)\(more)" } ?? "")
+        let more = bank.places.count > 1 ? loc(" und \(bank.places.count - 1) weitere") : ""
+        return loc("BLZ \(bank.code)") + (bank.places.first.map { " · \($0)\(more)" } ?? "")
     }
 
     private func choose(_ bank: BankEntry) {
@@ -211,11 +211,10 @@ struct BankSettings: View {
     var body: some View {
         Group {
             if model.phase != .unlocked {
-                Section { Text("Entsperre FinanzVault, um den Kontoabruf einzurichten.").foregroundStyle(.secondary) }
+                Section { Text("Entsperre FinanzVault, um den Bankzugang einzurichten.").foregroundStyle(.secondary) }
             } else if isFetching {
                 Section { Text("Der Abruf läuft gerade im Hauptfenster.").foregroundStyle(.secondary) }
             } else {
-                WebAccountsSection()
                 if !access.login.isComplete { AccessOffer(share: AccessShare.self) }
                 BankFields(login: $login, saved: access.login)
                 Section {
@@ -251,7 +250,7 @@ struct BankSettings: View {
                 load()
                 model.syncSoon()
             }
-        } message: { Text((AccessBook.shared.isOn ? "Er verschwindet auch auf deinen anderen Geräten, die Bankzugänge abgleichen. " : "") + "Deine Konten und Umsätze bleiben erhalten.") }
+        } message: { Text((AccessBook.shared.isOn ? loc("Er verschwindet auch auf deinen anderen Geräten, die Bankzugänge abgleichen. ") : "") + loc("Deine Konten und Umsätze bleiben erhalten.")) }
     }
 
     @ViewBuilder private var isSaved: some View {
@@ -261,20 +260,7 @@ struct BankSettings: View {
     private var fetchButton: some View { Button("Kontoumsätze abrufen") { fetch() }.disabled(!login.clean.isComplete) }
 
     @ViewBuilder private var saved: some View {
-        #if os(macOS)
-        Section {
-            Picker("Kontoumsätze abrufen", selection: .init(get: { access.atStart == true }, set: { access.atStart = $0; BankSafe.access = access })) {
-                Text("Manuell").tag(false)
-                Text("Bei jedem Start").tag(true)
-            }
-        } footer: {
-            if access.atStart == true {
-                Text(hasPIN ? "Nach dem Entsperren holt FinanzVault neue Umsätze und zeigt sie dir vor dem Übernehmen. Gibt es nichts Neues, schließt sich das Fenster von selbst."
-                     : "Nach dem Entsperren fragt FinanzVault nach deiner PIN. Damit es von selbst losgeht, schalte beim Abrufen „PIN im Schlüsselbund \(ThisDevice.owner) merken“ ein.")
-                    .foregroundStyle(.secondary).fixedSize(horizontal: false, vertical: true)
-            }
-        }
-        #endif
+        AccessShareSection()
         if !access.links.isEmpty {
             Section("Abgerufene Konten") {
                 ForEach(access.links.keys.sorted(), id: \.self) { key in
@@ -287,7 +273,7 @@ struct BankSettings: View {
                         }
                     } label: {
                         // Cards have no IBAN. Their number is not shown.
-                        Text(key.contains("-") ? "Karte •••• \(key.split(separator: "-").dropFirst().first?.suffix(4) ?? "")" : IBAN.format(key))
+                        Text(key.contains("-") ? loc("Karte •••• \(key.split(separator: "-").dropFirst().first?.suffix(4) ?? "")") : IBAN.format(key))
                         if let day = access.links[key]?.fetched { Text("Zuletzt \(Day.text(day))") }
                     }
                 }
